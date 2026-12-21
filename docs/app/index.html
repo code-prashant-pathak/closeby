@@ -740,7 +740,7 @@
 
       <div class="relay-box">
         <span class="relay-lbl">WebSocket Relay (wss://)</span>
-        <input class="g-input" id="relayUrlIn" type="url" placeholder="wss://togetherly-eqpo.onrender.com/ws" autocomplete="off" spellcheck="false">
+        <input class="g-input" id="relayUrlIn" type="url" placeholder="wss://closeby-b509.onrender.com/ws" autocomplete="off" spellcheck="false">
       </div>
     </div>
   </div>
@@ -1205,7 +1205,7 @@
 <canvas id="liteCanvas" width="160" height="120" style="display:none"></canvas>
 
 <script>
-const DEFAULT_RELAY = 'wss://togetherly-eqpo.onrender.com/ws';
+const DEFAULT_RELAY = 'wss://closeby-b509.onrender.com/ws';
 const ROOM_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const ALLOWED_XFER_EXTS = new Set(['.mkv','.mp4','.mov','.m4v','.webm','.avi','.ts','.srt','.ass','.ssa','.vtt','.sub']);
 const SUB_EXTS = new Set(['.srt','.ass','.ssa','.vtt','.sub']);
@@ -2227,7 +2227,7 @@ function getMobileShareBaseUrl() {
   const saved = loadStr('closeby_pwa_base', '');
   const def = (location.protocol === 'https:' || location.protocol === 'http:')
     ? (location.origin + location.pathname)
-    : 'https://togetherly-eqpo.onrender.com/app/';
+    : 'https://closeby-b509.onrender.com/app/';
   const chosen = (inp && inp.value.trim()) || saved || def;
   return chosen.replace(/#.*$/, '');
 }

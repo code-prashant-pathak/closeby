@@ -17,7 +17,9 @@ const PWA_FILES = {
   '/manifest.json':     { file: 'manifest.json', type: 'application/manifest+json; charset=utf-8', isHtml: false },
   '/app/manifest.json': { file: 'manifest.json', type: 'application/manifest+json; charset=utf-8', isHtml: false },
   '/sw.js':             { file: 'sw.js',         type: 'application/javascript; charset=utf-8',    isHtml: false },
-  '/app/sw.js':         { file: 'sw.js',         type: 'application/javascript; charset=utf-8',    isHtml: false },
+  '/app/sw.js':                { file: 'sw.js',                type: 'application/javascript; charset=utf-8',    isHtml: false },
+  '/apple-touch-icon.png':     { file: 'apple-touch-icon.png', type: 'image/png',                                isHtml: false },
+  '/app/apple-touch-icon.png': { file: 'apple-touch-icon.png', type: 'image/png',                                isHtml: false },
 };
 const PWA_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob: mediastream:; connect-src 'self' wss: ws://localhost:* ws://127.0.0.1:*; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none';";
 
@@ -50,7 +52,7 @@ const server = http.createServer((req, res) => {
   if (cleanPath === '/healthz') {
     setSecurityHeaders(res, false);
     res.writeHead(200, { 'Content-Type': 'application/json; charset=utf-8' });
-    res.end(req.method === 'HEAD' ? undefined : JSON.stringify({ ok: true, version: '1.0.7' }));
+    res.end(req.method === 'HEAD' ? undefined : JSON.stringify({ ok: true, version: '1.0.8' }));
     return;
   }
   if (cleanPath === '/app') {
@@ -444,4 +446,4 @@ const heartbeat = setInterval(() => {
 wss.on('close', () => clearInterval(heartbeat));
 
 const port = process.env.PORT || 3000;
-server.listen(port, () => console.log(`CloseBy relay + PWA v1.0.7 on :${port}`));
+server.listen(port, () => console.log(`CloseBy relay + PWA v1.0.8 on :${port}`));

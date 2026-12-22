@@ -43,7 +43,7 @@ import (
 )
 
 const (
-	defaultServerURL   = "wss://togetherly-eqpo.onrender.com/ws"
+	defaultServerURL   = "wss://closeby-b509.onrender.com/ws"
 	pollInterval       = 500 * time.Millisecond
 	seekThreshold      = 3.0
 	maxWSMessageBytes  = 64 * 1024
@@ -152,7 +152,7 @@ const (
 	maxUIRPCBytes            = 256 * 1024
 )
 
-var appVersion = "1.0.7"
+var appVersion = "1.0.8"
 
 // ── Win32 ─────────────────────────────────────────────────────────────────────
 
@@ -4225,7 +4225,7 @@ func addTrayIcon(hwnd uintptr) {
 	nid.UFlags = nifMessage | nifIcon | nifTip
 	nid.UCallbackMessage = wmTrayIcon
 	nid.HIcon = icon
-	tip := windows.StringToUTF16("CloseBy (hardened) - left-click to open, right-click to quit")
+	tip := windows.StringToUTF16("CloseBy - left-click to open, right-click to quit")
 	copy(nid.SzTip[:], tip)
 	shellNotify.Call(nimAdd, uintptr(unsafe.Pointer(&nid)))
 }
@@ -7651,7 +7651,7 @@ const htmlUI = `<!DOCTYPE html>
       </label>
 
       <div class="setup-card">
-        <div class="setup-title"><span>hangout readiness</span><span>v1.0.7</span></div>
+        <div class="setup-title"><span>hangout readiness</span><span>v1.0.8</span></div>
         <div class="check-list">
           <div class="check-item warn" id="setupVlc"><span><span class="check-dot"></span> Safe VLC engine</span><span class="check-value" id="setupVlcTxt">standby</span></div>
           <div class="check-item warn" id="setupMedia"><span><span class="check-dot"></span> Local movie</span><span class="check-value" id="setupMediaTxt">choose or drag</span></div>
@@ -8102,7 +8102,7 @@ const htmlUI = `<!DOCTYPE html>
 <div class="modal-backdrop" id="helpModal" onclick="if(event.target===this)toggleHelp(false)">
   <div class="modal-card">
     <div class="modal-head">
-      <h2>CloseBy v1.0.7 Help</h2>
+      <h2>CloseBy v1.0.8 Help</h2>
       <button class="modal-close" type="button" onclick="toggleHelp(false)">X</button>
     </div>
     <div class="help-tabs">
@@ -8114,7 +8114,7 @@ const htmlUI = `<!DOCTYPE html>
     <div class="help-pane active" id="pane-quick">
       <p><strong>🎬 Cinema Mode:</strong> Open or drag-and-drop a local movie / <code>.srt</code> file onto the window. VLC embeds cleanly on the left with synchronized playback and on-screen GMeet reactions.</p>
       <p><strong>🎮 Game Arena:</strong> Click <strong>🎮 Games</strong> in the top bar anytime to auto-pause the movie and turn the big left stage into a full-screen 2-player game room while keeping video chat &amp; text chat live on the right!</p>
-      <p><em>Both devices must run v1.0.7. Originally inspired by togetherly.</em></p>
+      <p><em>Both devices must run v1.0.8. Originally inspired by togetherly.</em></p>
     </div>
     <div class="help-pane" id="pane-games">
       <ul>
@@ -8246,7 +8246,7 @@ let tileCoverFit = loadLocalStr('closeby_fit_cover', '0') === '1';
 let tileSpotlight = false;
 let pipTucked = false;
 
-// v0.9.0 Local Hardware, Gate Threshold, Low-Light, Chimes & Theme Prefs
+// Local Hardware, Gate Threshold, Low-Light, Chimes & Theme Prefs
 let selectedCamId = loadLocalStr('closeby_cam_id', '');
 let selectedMicId = loadLocalStr('closeby_mic_id', '');
 let selectedSpkId = loadLocalStr('closeby_spk_id', '');
@@ -9315,7 +9315,7 @@ function manualReconnectRelay() {
 function getMobilePwaBaseUrl() {
   const inp = document.getElementById('qrBaseUrlIn');
   const saved = loadLocalStr('closeby_pwa_base', '');
-  const chosen = (inp && inp.value.trim()) || saved || 'https://togetherly-eqpo.onrender.com/app/';
+  const chosen = (inp && inp.value.trim()) || saved || 'https://closeby-b509.onrender.com/app/';
   return chosen.replace(/#.*$/, '');
 }
 function buildMobileHashLink(isHandoff) {

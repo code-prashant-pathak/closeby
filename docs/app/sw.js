@@ -1,5 +1,14 @@
-const CACHE_NAME = 'closeby-pwa-v1.0.7';
-const ASSETS = ['./', './index.html', './manifest.json'];
+const CACHE_NAME = 'closeby-pwa-v1.0.8';
+const ASSETS = ['./', './index.html', './manifest.json', './apple-touch-icon.png'];
+
+function isCacheableAsset(pathname) {
+  return (
+    pathname.endsWith('/') ||
+    pathname.endsWith('/index.html') ||
+    pathname.endsWith('/manifest.json') ||
+    pathname.endsWith('/apple-touch-icon.png')
+  );
+}
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
@@ -23,7 +32,7 @@ self.addEventListener('fetch', (event) => {
   if (url.origin !== self.location.origin) return;
   event.respondWith(
     fetch(req).then((res) => {
-      if (res && res.status === 200 && ASSETS.some((a) => url.pathname.endsWith(a.replace('./', '')))) {
+      if (res && res.status === 200 && isCacheableAsset(url.pathname)) {
         const clone = res.clone();
         caches.open(CACHE_NAME).then((c) => c.put(req, clone)).catch(() => {});
       }

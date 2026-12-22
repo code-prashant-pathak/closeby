@@ -8,6 +8,8 @@
 <meta name="theme-color" content="#0f1117">
 <meta name="referrer" content="no-referrer">
 <title>CloseBy · Universal Watch &amp; Games</title>
+<link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Crect width='100' height='100' rx='22' fill='%230f1117'/%3E%3Cpath d='M50,84 C22,62 10,42 23,26 C33,15 46,20 50,32 C54,20 67,15 77,26 C90,42 78,62 50,84 Z' fill='%23ec4899'/%3E%3Cpath d='M42,40 L42,61 L61,50.5 Z' fill='%23ffffff'/%3E%3C/svg%3E">
+<link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png">
 <link rel="manifest" href="./manifest.json">
 <style>
   * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
@@ -732,7 +734,7 @@
       </svg>
       <div class="brand-title">CloseBy</div>
       <p class="tagline">encrypted movies, screen share, HD video chat &amp; 7 full-screen games</p>
-      <div class="pill" id="homePill"><div class="dot"></div><span id="homePillTxt">Zero-log AES-256-GCM · v1.0.7</span></div>
+      <div class="pill" id="homePill"><div class="dot"></div><span id="homePillTxt">Zero-log AES-256-GCM · v1.0.8</span></div>
 
       <button class="btn btn-pink" type="button" onclick="createRoom()">Create encrypted room</button>
       <button class="btn btn-purple" type="button" onclick="showJoin()">Join with 16-char key</button>
@@ -1182,14 +1184,14 @@
 <div class="modal-backdrop" id="helpModal" onclick="if(event.target===this)toggleHelp(false)">
   <div class="modal-card">
     <div class="modal-head">
-      <h2>CloseBy v1.0.7 Universal Help</h2>
+      <h2>CloseBy v1.0.8 Universal Help</h2>
       <button class="modal-close" type="button" onclick="toggleHelp(false)">✕</button>
     </div>
     <p style="font-size:12px;line-height:1.5"><strong>🎬 Movies &amp; Subtitles:</strong> Open local videos (<code>.mp4</code>/<code>.mov</code> on iPhone/iPad, or any format in desktop VLC) and load <code>.srt</code> subtitles directly (auto-converted to WebVTT on Safari).</p>
     <p style="font-size:12px;line-height:1.5"><strong>🖥️ Share &amp; Laser:</strong> Share OS screen (Windows/Desktop/iPadOS 27+/Android), stream a clip/photo-slide (iPhone Safari), or point your rear camera. Tap <strong>📺</strong> to expand onto the big stage and <strong>✨ Laser</strong> to point together!</p>
     <p style="font-size:12px;line-height:1.5"><strong>📦 Send File &amp; Vault:</strong> Send movies or <code>.srt</code> files directly P2P into your partner's <strong>📁 Saved Vault</strong> for the next session with resume support.</p>
     <p style="font-size:12px;line-height:1.5"><strong>🔒 Security:</strong> 16-char keys, AES-256-GCM E2EE, multi-SID anti-replay, 3-emoji DTLS call check (tap the P2P badge), and zero-log <code>#room=</code> QR links.</p>
-    <p style="font-size:11px;color:var(--text-muted);margin-top:8px"><em>Built with CloseBy v1.0.7 · Originally inspired by togetherly.</em></p>
+    <p style="font-size:11px;color:var(--text-muted);margin-top:8px"><em>Built with CloseBy v1.0.8 · Originally inspired by togetherly.</em></p>
   </div>
 </div>
 

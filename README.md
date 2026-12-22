@@ -1,17 +1,17 @@
-# CloseBy (v1.0.7)
+# CloseBy (v1.0.8)
 
 **Watch movies together in VLC from different places — privately and securely.** CloseBy is a lightweight Windows app for couples and friends who want synchronized local VLC playback over the internet without Discord streams, screen sharing, media servers, or exposing VLC to your network.
 
 Both people launch an isolated, localhost-only VLC session from inside CloseBy, share a 16-character encrypted room key privately, open the same local video file, and watch in sync with end-to-end encrypted playback controls.
 
-## Security & Hardening Highlights (v1.0.7)
+## Security & Hardening Highlights (v1.0.8)
 
 - **End-to-end encrypted sync (AES-256-GCM):** Rooms use 16-character cryptographic keys (`XXXX-XXXX-XXXX-XXXX`) generated with `crypto/rand`. Only a SHA-256 hash of the room key is sent to the relay as the room ID; all playback controls, ready signals, durations, and optional titles are encrypted before leaving your laptop.
 - **Ephemeral, localhost-only Safe VLC:** No longer edits `%APPDATA%\vlc\vlcrc` or sets a permanent hardcoded password. Clicking **Launch Safe VLC (127.0.0.1)** starts desktop VLC bound strictly to `127.0.0.1` on a random free local port with a fresh 32-character in-memory password that disappears when you close VLC.
 - **No silent auto-updater & no hidden PowerShell:** Removed automatic GitHub binary downloads/restarts and background PowerShell shortcut creation.
 - **Privacy by default:** Video filenames are hidden by default (duration matching still verifies you have the same cut). You can opt in to share filenames inside the encrypted channel.
 - **Legacy cleanup & built-in help:** Automatically detects and offers one-click cleanup if an older version left `http-password=togetherly` in `vlcrc`, and includes a built-in `?` Help dialog.
-- **Compatible with the existing relay & future VLC updates:** Works out of the box with the existing Render WebSocket relay (`wss://togetherly-eqpo.onrender.com/ws`), supports custom self-hosted relays via `CLOSEBY_SERVER_URL`, and uses flexible JSON parsing for future VLC desktop updates.
+- **Compatible with the existing relay & future VLC updates:** Works out of the box with the existing Render WebSocket relay (`wss://closeby-b509.onrender.com/ws`), supports custom self-hosted relays via `CLOSEBY_SERVER_URL`, and uses flexible JSON parsing for future VLC desktop updates.
 - **Universal Mobile, iPad & Laptop Hangout Suite (PWA + Desktop EXE):** Pair Windows (`closeby.exe`), iPhone, iPad, and Android in any combination via `docs/app/` (GitHub Pages) or directly on the Render HTTPS URL (`/` & `/app/`), complete with 3-tier adaptive layouts, offline pure-SVG QR pairing + 1-tap Device Handoff, `.srt`→`WebVTT` subtitle conversion, native OS Picture-in-Picture, and Screen Wake Lock.
 - **3-Mode Screen Share, Glowing Laser Pointer & `144p`–`1080p` HD Video Ladder:** Share live OS screens/windows/tabs (`getDisplayMedia`), stream video clips or photo slides (`captureStream` fallback for iPhone Safari), or point a rear camera—paired with an E2EE Laser Pointer, `Auto` / `144p`–`1080p` / `Lite` presets, Partner `RX Cap`, `40 kbps` Opus voice, Wi-Fi↔5G `restartIce()`, chat photos & voice notes, and a 3-emoji DTLS fingerprint verification badge.
 - **Direct P2P Movie & `.srt` File Transfer + Saved Media Vault:** Stream video and subtitle files directly peer-to-peer with explicit receiver consent, 1 MB SHA-256 block verification, byte-offset resume, native Windows direct-to-disk saving, and an on-device OPFS **📁 Saved Vault** for next-session playback.
@@ -42,7 +42,7 @@ Both people launch an isolated, localhost-only VLC session from inside CloseBy, 
 3. The other person clicks **Join room** and pastes the room key.
 4. Play, pause, and seek actions sync both ways over the relay using AES-256-GCM encryption.
 
-> **Note:** Both people must use this same `v1.0.7` build so their encrypted rooms interoperate. Both laptops must also have the same cut/frame-rate of the video file locally.
+> **Note:** Both people must use this same `v1.0.8` build so their encrypted rooms interoperate. Both laptops must also have the same cut/frame-rate of the video file locally.
 
 ## Requirements
 
@@ -50,13 +50,13 @@ Both people launch an isolated, localhost-only VLC session from inside CloseBy, 
 - Desktop VLC Media Player (Win32 build from videolan.org or Desktop Microsoft Store; **VLC UWP** does not support the HTTP interface)
 - Both people have the same video file locally
 - Internet connection for the WebSocket relay
-- Go 1.21+ (only needed on the computer building `closeby.exe`)
+- Go 1.26+ (only needed on the computer building `closeby.exe`)
 
 ## Building from Source (Windows)
 
 Because auto-updates are intentionally disabled, build `closeby.exe` directly from audited source and share that exact binary (and its SHA-256 hash) with your friend.
 
-1. Install Go 1.21+ from `https://go.dev/dl/`.
+1. Install Go 1.26+ from `https://go.dev/dl/`.
 2. Double-click **`build.bat`** in the repository root.
 
 `build.bat` refreshes Go dependencies, generates `client/go.sum`, compiles a console-free pure-Go `closeby.exe`, and prints its SHA-256 checksum.

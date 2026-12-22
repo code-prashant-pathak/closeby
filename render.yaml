@@ -6,3 +6,4 @@ services:
     buildCommand: npm install
     startCommand: node index.js
     plan: free
+    healthCheckPath: /healthz

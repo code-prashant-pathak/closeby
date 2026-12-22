@@ -1,0 +1,15 @@
+client/closeby.exe
+client/go.sum
+node_modules/
+server/node_modules/
+
+# Local build artifacts and upgraders
+closeby.exe
+_archive_patches/
+upgrade_*.py
+*.diff
+*.patch
+.backup-*/
+node_modules/
+.venv/
+__pycache__/

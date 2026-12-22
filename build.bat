@@ -2,14 +2,14 @@
 setlocal enabledelayedexpansion
 
 echo ============================================================
-echo   CloseBy v1.0.7 - Windows EXE Builder
+echo   CloseBy v1.0.8 - Windows EXE Builder
 echo ============================================================
 echo.
 
 where go >nul 2>nul
 if errorlevel 1 (
     echo [ERROR] Go is not installed or not in PATH.
-    echo Download Go 1.21+ from: https://go.dev/dl/
+    echo Download Go 1.26+ from: https://go.dev/dl/
     echo After installing Go, reopen a terminal and run build.bat again.
     pause
     exit /b 1
@@ -49,7 +49,7 @@ if errorlevel 1 (
     set CGO_ENABLED=1
     go build -trimpath -ldflags="-H=windowsgui -s -w" -o "..\closeby.exe" .
     if errorlevel 1 (
-        echo [ERROR] Build failed. Ensure Go 1.21+ is installed.
+        echo [ERROR] Build failed. Ensure Go 1.26+ is installed.
         pause
         exit /b 1
     )

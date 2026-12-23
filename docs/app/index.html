@@ -235,6 +235,11 @@
     display: none; transform-origin: center center;
   }
   .stage-video.show { display: block; }
+  /* [WASM-ENGINE:START] */
+  movi-player.stage-video { position: relative; z-index: 1; background: #000; }
+  movi-player.stage-video.aspect-16x9 { width: auto; height: auto; max-width: 100%; max-height: 100%; aspect-ratio: 16 / 9; }
+  movi-player.stage-video.aspect-4x3 { width: auto; height: auto; max-width: 100%; max-height: 100%; aspect-ratio: 4 / 3; }
+  /* [WASM-ENGINE:END] */
   .laser-canvas {
     position: absolute; inset: 0; width: 100%; height: 100%;
     pointer-events: none; z-index: 18;
@@ -934,6 +939,16 @@
                 <button class="p-btn" id="subSzLg" type="button" onclick="setSubSize('lg')">L</button>
               </div>
             </div>
+            <div class="pop-row" title="Switch between safe native <video> and VLC-like WASM player (inbuilt MKV multi-audio & subtitles)">
+              <span>Player Engine</span>
+              <div class="nudge-group">
+                <select class="track-select" id="engineSel" onchange="onPlayerEngineChange(this.value)">
+                  <option value="legacy" selected>Legacy (&lt;video&gt;)</option>
+                  <option value="wasm">WASM (MKV/Audio)</option>
+                </select>
+                <button class="p-btn" id="wasmMenuBtn" type="button" style="display:none" onclick="toggleWasmNativeMenu()" title="Temporarily show/hide built-in player menu (chapters, stats, tracks)">Menu</button>
+              </div>
+            </div>
             <div class="pop-row">
               <span>☕ Synced Break</span>
               <div class="nudge-group">
@@ -978,7 +993,7 @@
                 <span>Vol</span>
                 <input class="vol-slider" id="movieVolSlider" type="range" min="0" max="100" value="100" oninput="onMovieVolumeInput(this.value)">
               </div>
-              <select class="track-select" id="audioTrackSel" onchange="onAudioTrackChange(this.value)" title="Switch embedded audio track (Safari native; Chrome/Edge/Firefox behind flag) or external +Audio file">
+              <select class="track-select" id="audioTrackSel" onchange="onAudioTrackChange(this.value)" title="Switch embedded audio track (WASM mode: all browsers; Legacy: Safari or +Audio)">
                 <option value="">Audio</option>
               </select>
               <button class="p-btn" type="button" onclick="triggerAltAudioPick()" title="Load external language audio file (.mp3, .m4a, .aac, .ogg, .opus, .wav, .flac)">+Audio</button>
@@ -1407,6 +1422,20 @@ let localAltAudioUrl = '';
 let localAltAudioName = '';
 let activeAudioChoice = '';
 let movieAudioListenersBound = false;
+let lastPickedMovieFile = null;
+let lastPickedMovieName = '';
+let moviEl = null;
+let moviLoadPromise = null;
+let moviHasSource = false;
+let moviLoadedReady = false;
+let moviNativeMenuOn = false;
+let moviPendingSeekSec = null;
+let moviPendingPlay = false;
+let moviActiveAudioId = '';
+let moviActiveSubId = '';
+let moviDurationCache = 0;
+let moviSwitching = false;
+let moviSwitchTimer = null;
 let timelineHideTimer = null;
 let scrubArmed = false;
 let scrubArmTimer = null;
@@ -2470,7 +2499,13 @@ if (navigator.connection && navigator.connection.addEventListener) {
 
 function triggerMovieFilePick() { document.getElementById('movieFileInput').click(); }
 function triggerSubFilePick() { document.getElementById('subFileInput').click(); }
-function triggerAltAudioPick() { document.getElementById('altAudioFileInput').click(); }
+function triggerAltAudioPick() {
+  if (activePlayerEngine === 'wasm') {
+    chatNotice('ℹ️ WASM mode reads inbuilt multi-audio directly from MKV/MP4. Switch Tune → Player Engine to Legacy to pair a separate +Audio file.');
+    return;
+  }
+  document.getElementById('altAudioFileInput').click();
+}
 // [LEGACY-ENGINE:START]
 
 function parseVttTime(ts) {
@@ -2575,6 +2610,9 @@ function clearLocalMediaExtras() {
   const mv = document.getElementById('localMovieVideo');
   if (mv) Array.from(mv.querySelectorAll('track')).forEach(t => t.remove());
   clearAltAudio();
+  if (typeof resetWasmPlayerSource === 'function') resetWasmPlayerSource();
+  lastPickedMovieFile = null;
+  lastPickedMovieName = '';
   refreshAudioTrackDropdown();
   refreshSubTrackDropdown();
 }
@@ -2582,7 +2620,11 @@ function setSubDelayVal(sec) {
   subDelaySec = Math.max(-15, Math.min(15, Math.round(Number(sec || 0) * 4) / 4));
   const lbl = document.getElementById('subDelayLbl');
   if (lbl) lbl.textContent = (subDelaySec > 0 ? '+' : '') + subDelaySec.toFixed(2) + 's';
-  if (localSubTracks.length > 0) rebuildMovieSubTracks();
+  if (activePlayerEngine === 'wasm') {
+    if (typeof applyWasmSubDelay === 'function') applyWasmSubDelay(subDelaySec);
+  } else if (localSubTracks.length > 0) {
+    rebuildMovieSubTracks();
+  }
 }
 function nudgeSubDelay(delta) { setSubDelayVal(subDelaySec + delta); }
 
@@ -2638,6 +2680,10 @@ function applyActiveSubtitleSelection() {
 function refreshSubTrackDropdown() {
   const sel = document.getElementById('subTrackSel');
   if (!sel) return;
+  if (activePlayerEngine === 'wasm' && typeof refreshWasmSubDropdown === 'function') {
+    refreshWasmSubDropdown(sel);
+    return;
+  }
   const mv = document.getElementById('localMovieVideo');
   const embedded = getNativeEmbeddedTextTracks(mv);
   const total = localSubTracks.length + embedded.length;
@@ -2682,6 +2728,10 @@ function rebuildMovieSubTracks() {
   refreshSubTrackDropdown();
 }
 function onSubTrackChange(val) {
+  if (activePlayerEngine === 'wasm' && typeof onWasmSubTrackChange === 'function') {
+    onWasmSubTrackChange(val);
+    return;
+  }
   activeSubTrackId = val || '-1';
   applyActiveSubtitleSelection();
   refreshSubTrackDropdown();
@@ -2690,6 +2740,10 @@ function onSubTrackChange(val) {
 function refreshAudioTrackDropdown() {
   const sel = document.getElementById('audioTrackSel');
   if (!sel) return;
+  if (activePlayerEngine === 'wasm' && typeof refreshWasmAudioDropdown === 'function') {
+    refreshWasmAudioDropdown(sel);
+    return;
+  }
   const mv = document.getElementById('localMovieVideo');
   const tracks = (mv && mv.audioTracks) ? mv.audioTracks : null;
   sel.textContent = '';
@@ -2738,6 +2792,10 @@ function syncAltAudioNow(forcePlayState) {
   }
 }
 function onAudioTrackChange(val) {
+  if (activePlayerEngine === 'wasm' && typeof onWasmAudioTrackChange === 'function') {
+    onWasmAudioTrackChange(val);
+    return;
+  }
   const mv = document.getElementById('localMovieVideo');
   const aa = document.getElementById('localAltAudio');
   if (val === '_hint') {
@@ -2878,6 +2936,12 @@ function disarmScrubSlider() {
 })();
 
 function loadMovieBlob(blobOrFile, name) {
+  lastPickedMovieFile = blobOrFile;
+  lastPickedMovieName = name || 'Local Video';
+  if (activePlayerEngine === 'wasm' && typeof loadMovieInWasm === 'function') {
+    loadMovieInWasm(blobOrFile, lastPickedMovieName);
+    return;
+  }
   const mv = document.getElementById('localMovieVideo');
   const replacingMovie = !!localMovieUrl;
   if (localMovieUrl) { try { URL.revokeObjectURL(localMovieUrl); } catch (_) {} }
@@ -2931,6 +2995,10 @@ function loadSubtitleText(rawText, name) {
     localSubTracks.push(entry);
   }
   activeSubTrackId = trackId;
+  if (activePlayerEngine === 'wasm' && typeof addExternalSubToWasm === 'function') {
+    addExternalSubToWasm(rawText, vtt, label);
+    return;
+  }
   rebuildMovieSubTracks();
   chatNotice('💬 Loaded subtitle: ' + label + (subDelaySec ? (' (delay ' + subDelaySec.toFixed(2) + 's)') : ''));
 }
@@ -3013,44 +3081,582 @@ movieEl.addEventListener('ratechange', function() { syncAltAudioNow(false); });
 
 // ── Player Adapter (decouples UI/sync/timeline from underlying engine) ───────
 const DEFAULT_PLAYER_ENGINE = 'legacy';
-let activePlayerEngine = DEFAULT_PLAYER_ENGINE;
+const MOVI_SCRIPT_URL = '/vendor/movi-player/element.slim.global.js';
+const MOVI_WASM_URL = '/vendor/movi-player/movi.wasm';
+let activePlayerEngine = loadStr('closeby_player_engine', DEFAULT_PLAYER_ENGINE) === 'wasm' ? 'wasm' : 'legacy';
+
+function useWasm() { return activePlayerEngine === 'wasm' && !!moviEl; }
+
 const playerAdapter = {
   getEngine: function() { return activePlayerEngine; },
-  hasSource: function() { return !!movieEl.src; },
-  isPaused: function() { return !!movieEl.paused; },
-  isPlaying: function() { return !!(movieEl.src && !movieEl.paused && !movieEl.ended); },
-  getTime: function() { return Number(movieEl.currentTime || 0); },
-  getDuration: function() { return Number(movieEl.duration || 0); },
-  play: function() { return movieEl.play().catch(function() {}); },
-  pause: function() { movieEl.pause(); },
+  hasSource: function() { return useWasm() ? moviHasSource : !!movieEl.src; },
+  isPaused: function() { return useWasm() ? (!moviHasSource || !!moviEl.paused) : !!movieEl.paused; },
+  isPlaying: function() { return useWasm() ? (moviHasSource && !moviEl.paused && !moviEl.ended) : !!(movieEl.src && !movieEl.paused && !movieEl.ended); },
+  getTime: function() { return useWasm() ? Number(moviEl.currentTime || 0) : Number(movieEl.currentTime || 0); },
+  getDuration: function() { return useWasm() ? Number(moviEl.duration || moviDurationCache || 0) : Number(movieEl.duration || 0); },
+  play: function() {
+    if (useWasm()) {
+      try { const p = moviEl.play(); return (p && typeof p.catch === 'function') ? p.catch(function() {}) : undefined; } catch (_) { return; }
+    }
+    return movieEl.play().catch(function() {});
+  },
+  pause: function() {
+    if (useWasm()) { try { moviEl.pause(); } catch (_) {} return; }
+    movieEl.pause();
+  },
   seek: function(sec) {
-    const maxT = movieEl.duration || 86400;
-    try { movieEl.currentTime = Math.max(0, Math.min(maxT, Number(sec || 0))); } catch (_) {}
+    const dur = this.getDuration();
+    const clamped = Math.max(0, Math.min(dur || 86400, Number(sec || 0)));
+    if (useWasm()) { try { moviEl.currentTime = clamped; } catch (_) {} return; }
+    try { movieEl.currentTime = clamped; } catch (_) {}
   },
   setVolume: function(vol01) {
     const v = Math.max(0, Math.min(1, Number(vol01)));
+    if (useWasm()) { try { moviEl.volume = v; } catch (_) {} return; }
     movieEl.volume = v;
     const aa = document.getElementById('localAltAudio');
     if (aa) aa.volume = v;
   },
   setRate: function(val) {
-    movieEl.playbackRate = Math.max(0.5, Math.min(2, Number(val || 1)));
+    const r = Math.max(0.5, Math.min(2, Number(val || 1)));
+    if (useWasm()) { try { moviEl.playbackRate = r; } catch (_) {} return; }
+    movieEl.playbackRate = r;
     syncAltAudioNow(false);
   },
   setAspect: function(mode) {
+    if (useWasm()) {
+      moviEl.classList.remove('aspect-16x9', 'aspect-4x3');
+      if (mode === 'fill') moviEl.setAttribute('objectfit', 'cover');
+      else if (mode === '16x9') { moviEl.setAttribute('objectfit', 'fill'); moviEl.classList.add('aspect-16x9'); }
+      else if (mode === '4x3') { moviEl.setAttribute('objectfit', 'fill'); moviEl.classList.add('aspect-4x3'); }
+      else moviEl.setAttribute('objectfit', 'contain');
+      return;
+    }
     movieEl.classList.remove('aspect-fill', 'aspect-16x9', 'aspect-4x3');
     if (mode === 'fill') movieEl.classList.add('aspect-fill');
     else if (mode === '16x9') movieEl.classList.add('aspect-16x9');
     else if (mode === '4x3') movieEl.classList.add('aspect-4x3');
   },
   setSubSize: function(sz) {
+    if (useWasm()) {
+      const mult = (sz === 'sm') ? '0.85' : (sz === 'lg' ? '1.3' : '1');
+      moviEl.setAttribute('subtitlesize', mult);
+      try { moviEl.subtitleSize = Number(mult); } catch (_) {}
+      return;
+    }
     movieEl.classList.remove('sub-sm', 'sub-md', 'sub-lg');
     movieEl.classList.add('sub-' + sz);
   },
   setVisible: function(show) {
+    if (useWasm()) { moviEl.classList.toggle('show', !!show); return; }
     movieEl.classList.toggle('show', !!show);
   }
 };
+
+// [WASM-ENGINE:START]
+function updateEngineUI() {
+  const sel = document.getElementById('engineSel');
+  if (sel) sel.value = activePlayerEngine;
+  const mb = document.getElementById('wasmMenuBtn');
+  if (mb) {
+    mb.style.display = (activePlayerEngine === 'wasm') ? 'inline-flex' : 'none';
+    mb.classList.toggle('accent', moviNativeMenuOn);
+  }
+}
+
+function beginWasmSwitchGuard() {
+  moviSwitching = true;
+  if (moviSwitchTimer) clearTimeout(moviSwitchTimer);
+  moviSwitchTimer = setTimeout(function() {
+    moviSwitchTimer = null;
+    moviSwitching = false;
+  }, 200);
+}
+
+function applyWasmSubDelay(sec) {
+  if (!moviEl) return;
+  moviEl.setAttribute('subtitledelay', String(sec));
+  try { moviEl.subtitleDelay = sec; } catch (_) {}
+  try {
+    if (moviEl.player && typeof moviEl.player.setSubtitleDelay === 'function') {
+      moviEl.player.setSubtitleDelay(sec);
+    }
+  } catch (_) {}
+}
+
+function resetWasmPlayerSource() {
+  beginWasmSwitchGuard();
+  moviHasSource = false;
+  moviLoadedReady = false;
+  moviDurationCache = 0;
+  moviActiveAudioId = '';
+  moviActiveSubId = '';
+  moviPendingSeekSec = null;
+  moviPendingPlay = false;
+  if (!moviEl) return;
+  try { moviEl.pause(); } catch (_) {}
+  try { moviEl.removeAttribute('src'); moviEl.src = ''; } catch (_) {}
+  moviEl.classList.remove('show');
+}
+
+function ensureMoviLoaded() {
+  if (window.customElements && customElements.get('movi-player')) return Promise.resolve(true);
+  if (moviLoadPromise) return moviLoadPromise;
+  moviLoadPromise = new Promise(function(resolve, reject) {
+    const s = document.createElement('script');
+    s.src = MOVI_SCRIPT_URL;
+    s.async = true;
+    const timer = setTimeout(function() {
+      moviLoadPromise = null;
+      reject(new Error('WASM script timed out'));
+    }, 25000);
+    s.onload = function() {
+      if (!window.customElements) {
+        clearTimeout(timer); moviLoadPromise = null;
+        reject(new Error('Custom elements unavailable'));
+        return;
+      }
+      Promise.race([
+        customElements.whenDefined('movi-player'),
+        new Promise(function(_, rej) { setTimeout(function() { rej(new Error('movi-player did not register')); }, 4000); })
+      ]).then(function() {
+        clearTimeout(timer); resolve(true);
+      }).catch(function(err) {
+        clearTimeout(timer); moviLoadPromise = null; reject(err);
+      });
+    };
+    s.onerror = function() {
+      clearTimeout(timer); moviLoadPromise = null;
+      reject(new Error('Could not load ' + MOVI_SCRIPT_URL));
+    };
+    document.head.appendChild(s);
+  });
+  return moviLoadPromise;
+}
+
+function fallbackToLegacyEngine(reason, resumeAt, wasPlaying) {
+  resetWasmPlayerSource();
+  activePlayerEngine = 'legacy';
+  savePref('closeby_player_engine', 'legacy');
+  updateEngineUI();
+  chatNotice('⚠️ Switched back to Legacy player: ' + reason);
+  if (lastPickedMovieFile) {
+    loadMovieBlob(lastPickedMovieFile, lastPickedMovieName);
+    if (resumeAt > 0.5) {
+      movieEl.addEventListener('loadedmetadata', function onBack() {
+        movieEl.removeEventListener('loadedmetadata', onBack);
+        playerAdapter.seek(resumeAt);
+        if (wasPlaying) playerAdapter.play();
+      });
+    } else if (wasPlaying) {
+      playerAdapter.play();
+    }
+  } else {
+    refreshAudioTrackDropdown();
+    refreshSubTrackDropdown();
+  }
+}
+
+function ensureMoviEl() {
+  if (moviEl) return moviEl;
+  const vp = document.getElementById('stageViewport');
+  const shareV = document.getElementById('stageShareVideo');
+  const el = document.createElement('movi-player');
+  el.id = 'moviMovieEl';
+  el.className = 'stage-video';
+  el.setAttribute('wasmurl', MOVI_WASM_URL);
+  el.setAttribute('sw', 'auto');
+  el.setAttribute('playsinline', '');
+  el.setAttribute('nohotkeys', '');
+  el.setAttribute('objectfit', 'contain');
+  if (moviNativeMenuOn) el.setAttribute('controls', '');
+
+  function syncWasmMetaUI() {
+    if (activePlayerEngine !== 'wasm' || moviSwitching || !moviHasSource) return;
+    const d = Number(el.duration || moviDurationCache || 0);
+    if (d > 0) {
+      moviDurationCache = d;
+      document.getElementById('durTimeLbl').textContent = fmtSecJS(d);
+      document.getElementById('scrubSlider').max = String(Math.floor(d));
+    }
+    if (moviPendingSeekSec !== null && d > 0) {
+      const t = moviPendingSeekSec;
+      const wp = moviPendingPlay;
+      moviPendingSeekSec = null;
+      moviPendingPlay = false;
+      try { el.currentTime = Math.max(0, Math.min(d, t)); } catch (_) {}
+      if (wp) playerAdapter.play();
+    }
+    refreshAudioTrackDropdown();
+    refreshSubTrackDropdown();
+    updateMatchHealth();
+    sendLocalMovieStatus();
+    updateCinemaPlayingClass();
+  }
+
+  el.addEventListener('loadedmetadata', function() {
+    if (moviSwitching || !moviHasSource) return;
+    moviLoadedReady = true;
+    syncWasmMetaUI();
+  });
+  el.addEventListener('loadeddata', function() {
+    if (moviSwitching || !moviHasSource) return;
+    moviLoadedReady = true;
+    syncWasmMetaUI();
+  });
+  el.addEventListener('durationchange', function(e) {
+    if (activePlayerEngine !== 'wasm' || moviSwitching || !moviHasSource) return;
+    const d = Number((e && e.detail) || el.duration || 0);
+    if (d > 0) {
+      moviDurationCache = d;
+      document.getElementById('durTimeLbl').textContent = fmtSecJS(d);
+      document.getElementById('scrubSlider').max = String(Math.floor(d));
+    }
+  });
+  el.addEventListener('timeupdate', function(e) {
+    if (activePlayerEngine !== 'wasm' || moviSwitching || !moviHasSource) return;
+    const dur = Number(el.duration || moviDurationCache || 0);
+    if (!dur) return;
+    const cur = (e && typeof e.detail === 'number' && isFinite(e.detail)) ? e.detail : Number(el.currentTime || 0);
+    document.getElementById('curTimeLbl').textContent = fmtSecJS(cur);
+    if (!scrubArmed) document.getElementById('scrubSlider').value = String(Math.floor(cur));
+  });
+  el.addEventListener('play', function() {
+    if (activePlayerEngine !== 'wasm' || moviSwitching || !moviHasSource) return;
+    document.getElementById('playPauseBtn').textContent = 'Pause';
+    updateCinemaPlayingClass();
+    revealTimelineTemporarily(false);
+    if (Date.now() < localIgnoreUntil) return;
+    sendEncryptedEvent({ type: 'play', time: Math.max(0, playerAdapter.getTime() - syncOffsetSec) });
+  });
+  el.addEventListener('playing', function() {
+    if (activePlayerEngine !== 'wasm' || moviSwitching || !moviHasSource) return;
+    document.getElementById('playPauseBtn').textContent = 'Pause';
+    updateCinemaPlayingClass();
+  });
+  el.addEventListener('pause', function() {
+    if (activePlayerEngine !== 'wasm' || moviSwitching || !moviHasSource) return;
+    document.getElementById('playPauseBtn').textContent = 'Play';
+    updateCinemaPlayingClass();
+    if (Date.now() < localIgnoreUntil) return;
+    sendEncryptedEvent({ type: 'pause', time: Math.max(0, playerAdapter.getTime() - syncOffsetSec) });
+  });
+  el.addEventListener('ended', function() {
+    if (activePlayerEngine !== 'wasm' || moviSwitching || !moviHasSource) return;
+    document.getElementById('playPauseBtn').textContent = 'Play';
+    updateCinemaPlayingClass();
+  });
+  el.addEventListener('seeked', function() {
+    if (activePlayerEngine !== 'wasm' || moviSwitching || !moviHasSource) return;
+    if (Date.now() < localIgnoreUntil) return;
+    sendEncryptedEvent({ type: 'seek', time: Math.max(0, playerAdapter.getTime() - syncOffsetSec) });
+  });
+  ['audiotrackchange', 'subtitletrackchange', 'trackschange'].forEach(function(evName) {
+    el.addEventListener(evName, function() {
+      if (activePlayerEngine !== 'wasm' || moviSwitching || !moviHasSource) return;
+      refreshAudioTrackDropdown();
+      refreshSubTrackDropdown();
+    });
+  });
+  el.addEventListener('filerevoked', function() {
+    chatNotice('⚠️ Browser released the local movie handle after backgrounding. Tap Open to re-select the file.');
+  });
+  el.addEventListener('error', function(e) {
+    if (moviSwitching || activePlayerEngine !== 'wasm' || !moviHasSource) return;
+    const msg = (e && e.detail && e.detail.message) ? e.detail.message : 'WASM playback error';
+    if (!moviLoadedReady) fallbackToLegacyEngine(msg, 0, false);
+    else chatNotice('⚠️ WASM player error: ' + msg);
+  });
+  el.addEventListener('errordisplay', function(e) {
+    if (moviSwitching || activePlayerEngine !== 'wasm' || !moviHasSource) return;
+    const d = (e && e.detail) || {};
+    if (d.canTrySoftware) return;
+    if (!moviLoadedReady) fallbackToLegacyEngine(d.title || d.message || 'Unsupported format', 0, false);
+    else if (d.message) chatNotice('⚠️ ' + d.message);
+  });
+
+  vp.insertBefore(el, shareV);
+  moviEl = el;
+  return el;
+}
+
+function getWasmCore() {
+  return (moviEl && moviEl.player) ? moviEl.player : null;
+}
+
+function refreshWasmAudioDropdown(sel) {
+  sel.textContent = '';
+  const core = getWasmCore();
+  let tracks = [];
+  let mode = '';
+  try {
+    if (core && typeof core.getAudioTracks === 'function') {
+      tracks = core.getAudioTracks() || [];
+      if (tracks.length > 0) mode = 'id';
+    }
+  } catch (_) {}
+  if (!mode && moviEl && typeof moviEl.getAudioLangs === 'function') {
+    try {
+      tracks = moviEl.getAudioLangs() || [];
+      if (tracks.length > 0) mode = 'lang';
+    } catch (_) {}
+  }
+  const def = document.createElement('option');
+  def.value = '';
+  def.textContent = tracks.length > 0 ? ('Audio (' + tracks.length + ')') : 'Audio';
+  sel.appendChild(def);
+  let pick = '';
+  if (mode === 'id') {
+    tracks.forEach(function(t, i) {
+      const opt = document.createElement('option');
+      const val = 'mid:' + t.id;
+      opt.value = val;
+      const ch = t.channels === 6 ? '5.1' : (t.channels === 8 ? '7.1' : (t.channels ? (t.channels + 'ch') : ''));
+      const parts = [t.language ? String(t.language).toUpperCase() : '', t.title || '', ch || (t.codec ? String(t.codec).toUpperCase() : '')].filter(Boolean);
+      opt.textContent = parts.length ? parts.join(' · ') : ('Track #' + (i + 1));
+      sel.appendChild(opt);
+      if (t.active || t.enabled || t.selected) pick = val;
+    });
+    if (!pick && moviActiveAudioId && Array.from(sel.options).some(o => o.value === moviActiveAudioId)) pick = moviActiveAudioId;
+    if (!pick && tracks.length > 0) pick = 'mid:' + tracks[0].id;
+  } else if (mode === 'lang') {
+    tracks.forEach(function(t, i) {
+      const opt = document.createElement('option');
+      const val = 'mlang:' + t.lang;
+      opt.value = val;
+      const parts = [t.lang ? String(t.lang).toUpperCase() : '', t.label || ''].filter(Boolean);
+      opt.textContent = parts.length ? parts.join(' · ') : ('Track #' + (i + 1));
+      sel.appendChild(opt);
+      if (t.active) pick = val;
+    });
+  }
+  if (pick) { moviActiveAudioId = pick; sel.value = pick; }
+}
+
+function onWasmAudioTrackChange(val) {
+  if (!moviEl || !val) { refreshAudioTrackDropdown(); return; }
+  const core = getWasmCore();
+  let label = val;
+  if (val.startsWith('mid:') && core && typeof core.selectAudioTrack === 'function') {
+    const id = Number(val.slice(4));
+    core.selectAudioTrack(id);
+    moviActiveAudioId = val;
+    const tr = (core.getAudioTracks() || []).find(t => t.id === id);
+    if (tr) label = [tr.language, tr.title].filter(Boolean).join(' · ') || ('Track #' + id);
+    chatNotice('🔊 Switched audio track to ' + label);
+  } else if (val.startsWith('mlang:') && typeof moviEl.selectAudioLang === 'function') {
+    const lang = val.slice(6);
+    moviEl.selectAudioLang(lang);
+    moviActiveAudioId = val;
+    chatNotice('🔊 Switched audio language to ' + lang.toUpperCase());
+  }
+  setTimeout(refreshAudioTrackDropdown, 80);
+}
+
+function refreshWasmSubDropdown(sel) {
+  sel.textContent = '';
+  const core = getWasmCore();
+  let tracks = [];
+  let mode = '';
+  try {
+    if (core && typeof core.getSubtitleTracks === 'function') {
+      tracks = core.getSubtitleTracks() || [];
+      if (tracks.length > 0) mode = 'id';
+    }
+  } catch (_) {}
+  if (!mode && moviEl && typeof moviEl.getSubtitleLangs === 'function') {
+    try {
+      tracks = moviEl.getSubtitleLangs() || [];
+      if (tracks.length > 0) mode = 'lang';
+    } catch (_) {}
+  }
+  const def = document.createElement('option');
+  def.value = '';
+  def.textContent = tracks.length > 0 ? ('Subs (' + tracks.length + ')') : 'Subs';
+  sel.appendChild(def);
+  const off = document.createElement('option');
+  off.value = '-1';
+  off.textContent = 'Subs: Off';
+  sel.appendChild(off);
+  let pick = '';
+  if (mode === 'id') {
+    tracks.forEach(function(t, i) {
+      const opt = document.createElement('option');
+      const val = 'msid:' + t.id;
+      opt.value = val;
+      const parts = [t.language ? String(t.language).toUpperCase() : '', t.title || ''].filter(Boolean);
+      let txt = parts.length ? parts.join(' · ') : ('Subtitle #' + (i + 1));
+      if (t.forced) txt += ' (Forced)';
+      opt.textContent = txt;
+      sel.appendChild(opt);
+      if (t.active || t.enabled || t.selected) pick = val;
+    });
+  } else if (mode === 'lang') {
+    tracks.forEach(function(t, i) {
+      const opt = document.createElement('option');
+      const val = 'mslang:' + t.lang;
+      opt.value = val;
+      const parts = [t.lang ? String(t.lang).toUpperCase() : '', t.label || ''].filter(Boolean);
+      opt.textContent = parts.length ? parts.join(' · ') : ('Subtitle #' + (i + 1));
+      sel.appendChild(opt);
+      if (t.active) pick = val;
+    });
+  }
+  if (!pick && moviActiveSubId && Array.from(sel.options).some(o => o.value === moviActiveSubId)) pick = moviActiveSubId;
+  if (pick) sel.value = pick;
+}
+
+function onWasmSubTrackChange(val) {
+  if (!moviEl) return;
+  const core = getWasmCore();
+  if (!val || val === '-1') {
+    moviActiveSubId = '-1';
+    try {
+      if (core && typeof core.selectSubtitleTrack === 'function') core.selectSubtitleTrack(null);
+      else if (typeof moviEl.selectSubtitleLang === 'function') moviEl.selectSubtitleLang(null);
+    } catch (_) {}
+    refreshSubTrackDropdown();
+    return;
+  }
+  if (val.startsWith('msid:') && core && typeof core.selectSubtitleTrack === 'function') {
+    const id = Number(val.slice(5));
+    core.selectSubtitleTrack(id);
+    moviActiveSubId = val;
+  } else if (val.startsWith('mslang:') && typeof moviEl.selectSubtitleLang === 'function') {
+    const lang = val.slice(7);
+    Promise.resolve(moviEl.selectSubtitleLang(lang)).catch(function() {});
+    moviActiveSubId = val;
+  }
+  setTimeout(refreshSubTrackDropdown, 80);
+}
+
+function addExternalSubToWasm(rawText, vttText, label) {
+  if (!moviEl || !moviHasSource) {
+    chatNotice('💬 Saved subtitle "' + label + '". Open a movie first or switch to Legacy to view.');
+    return;
+  }
+  const fn = (typeof moviEl.addSubtitleFile === 'function')
+    ? moviEl.addSubtitleFile.bind(moviEl)
+    : (moviEl.player && typeof moviEl.player.addSubtitleFile === 'function' ? moviEl.player.addSubtitleFile.bind(moviEl.player) : null);
+  if (!fn) {
+    chatNotice('⚠️ External subtitle loader unavailable in this player build. Switch to Legacy to load "' + label + '".');
+    return;
+  }
+  const ext = label.includes('.') ? label.slice(label.lastIndexOf('.')).toLowerCase() : '.srt';
+  const convert = (ext === '.ass' || ext === '.ssa');
+  const payload = convert ? vttText : rawText;
+  const outName = convert ? label.replace(/\.(ass|ssa)$/i, '.vtt') : label;
+  const mime = (convert || ext === '.vtt') ? 'text/vtt' : 'text/plain';
+  const file = new File([payload], outName, { type: mime });
+  Promise.resolve(fn(file)).then(function() {
+    setTimeout(refreshSubTrackDropdown, 150);
+    chatNotice('💬 Loaded subtitle into WASM player: ' + label);
+  }).catch(function(err) {
+    chatNotice('⚠️ Could not add subtitle to WASM player: ' + ((err && err.message) || err));
+  });
+}
+
+function toggleWasmNativeMenu() {
+  moviNativeMenuOn = !moviNativeMenuOn;
+  if (moviEl) {
+    if (moviNativeMenuOn) moviEl.setAttribute('controls', '');
+    else moviEl.removeAttribute('controls');
+  }
+  updateEngineUI();
+  chatNotice(moviNativeMenuOn ? '🎛️ Built-in WASM menu shown (right-click video or use bottom bar).' : '🎛️ Built-in WASM menu hidden.');
+}
+
+async function loadMovieInWasm(blobOrFile, name, resumeAt, wasPlaying) {
+  localMovieName = name || 'Local Video';
+  clearAltAudio();
+  movieEl.pause();
+  movieEl.classList.remove('show');
+  if (localMovieUrl) { try { URL.revokeObjectURL(localMovieUrl); } catch (_) {} localMovieUrl = ''; }
+  try { movieEl.removeAttribute('src'); movieEl.load(); } catch (_) {}
+
+  chatNotice('⏳ Loading WASM player engine...');
+  try {
+    await ensureMoviLoaded();
+  } catch (err) {
+    fallbackToLegacyEngine((err && err.message) || 'Failed to load WASM', 0, false);
+    return;
+  }
+  const el = ensureMoviEl();
+  beginWasmSwitchGuard();
+  moviHasSource = true;
+  moviLoadedReady = false;
+  moviDurationCache = 0;
+  moviActiveAudioId = '';
+  moviActiveSubId = '';
+  moviPendingSeekSec = (typeof resumeAt === 'number' && resumeAt > 0.5) ? resumeAt : null;
+  moviPendingPlay = !!wasPlaying;
+  setSubDelayVal(0);
+  setAudioDelayVal(0);
+  disarmScrubSlider();
+  playerAdapter.setVolume(userMovieVolPct / 100);
+  playerAdapter.setRate(document.getElementById('speedSel') ? document.getElementById('speedSel').value : 1);
+  playerAdapter.setAspect(document.getElementById('aspectSel') ? document.getElementById('aspectSel').value : 'fit');
+  playerAdapter.setSubSize(subSizePref);
+  const movieFile = (typeof File !== 'undefined' && blobOrFile instanceof File)
+    ? blobOrFile
+    : new File([blobOrFile], localMovieName, { type: (blobOrFile && blobOrFile.type) || '' });
+  el.src = movieFile;
+  el.classList.add('show');
+  remoteOnStage = false;
+  document.getElementById('stageShareVideo').classList.remove('show');
+  document.getElementById('stageCard').classList.add('hidden');
+  switchStageMode('cinema', true);
+  refreshAudioTrackDropdown();
+  refreshSubTrackDropdown();
+  updateCinemaPlayingClass();
+  chatNotice('🎬 Loaded ' + localMovieName + ' in WASM player (local, zero upload).');
+}
+
+function onPlayerEngineChange(val) {
+  const next = (val === 'wasm') ? 'wasm' : 'legacy';
+  if (next === activePlayerEngine) { updateEngineUI(); return; }
+  const hadMovie = !!lastPickedMovieFile && playerAdapter.hasSource();
+  const resumeAt = hadMovie ? playerAdapter.getTime() : 0;
+  const wasPlaying = hadMovie ? !playerAdapter.isPaused() : false;
+  if (hadMovie) playerAdapter.pause();
+
+  activePlayerEngine = next;
+  savePref('closeby_player_engine', next);
+  updateEngineUI();
+
+  if (next === 'wasm') {
+    if (hadMovie) {
+      loadMovieInWasm(lastPickedMovieFile, lastPickedMovieName, resumeAt, wasPlaying);
+    } else {
+      ensureMoviLoaded().then(function() {
+        chatNotice('✅ WASM player engine ready. Open any MKV/MP4 to see inbuilt audio & subtitles.');
+      }).catch(function(err) {
+        fallbackToLegacyEngine((err && err.message) || 'Failed to load WASM', 0, false);
+      });
+      refreshAudioTrackDropdown();
+      refreshSubTrackDropdown();
+    }
+  } else {
+    resetWasmPlayerSource();
+    if (hadMovie) {
+      loadMovieBlob(lastPickedMovieFile, lastPickedMovieName);
+      if (resumeAt > 0.5) {
+        movieEl.addEventListener('loadedmetadata', function onBack() {
+          movieEl.removeEventListener('loadedmetadata', onBack);
+          playerAdapter.seek(resumeAt);
+          if (wasPlaying) playerAdapter.play();
+        });
+      } else if (wasPlaying) {
+        playerAdapter.play();
+      }
+    } else {
+      refreshAudioTrackDropdown();
+      refreshSubTrackDropdown();
+    }
+    chatNotice('↩️ Switched to Legacy (<video>) player.');
+  }
+}
+// [WASM-ENGINE:END]
 
 function toggleLocalPlayPause() {
   if (!playerAdapter.hasSource()) { triggerMovieFilePick(); return; }
@@ -7180,6 +7786,7 @@ document.addEventListener('pointerdown', function() {
   applyChimesUI();
   applySpeakerGateUI();
   setSubSize(subSizePref);
+  updateEngineUI();
   applyPartnerAudioVolume();
   refreshAudioTrackDropdown();
   refreshSubTrackDropdown();

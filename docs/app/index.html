@@ -855,7 +855,9 @@
     <main class="main-stage-pane">
       <section class="cinema-pane">
         <div class="stage-viewport" id="stageViewport">
+          <!-- [LEGACY-ENGINE:START] -->
           <video class="stage-video sub-md" id="localMovieVideo" playsinline webkit-playsinline></video>
+          <!-- [LEGACY-ENGINE:END] -->
           <video class="stage-video" id="stageShareVideo" autoplay playsinline webkit-playsinline muted></video>
           <canvas class="laser-canvas" id="laserCanvas"></canvas>
           <button class="zoom-badge" id="zoomResetBtn" type="button" onclick="resetStageZoom()">1.0× Reset</button>
@@ -1308,7 +1310,9 @@
 <input type="file" id="clipSlideInput" accept="video/*,image/*" style="display:none">
 <input type="file" id="sendFileInput" accept=".mkv,.mp4,.mov,.m4v,.webm,.avi,.ts,.srt,.ass,.ssa,.vtt,.sub" style="display:none">
 <audio id="remoteAudio" autoplay></audio>
+<!-- [LEGACY-ENGINE:START] -->
 <audio id="localAltAudio" preload="auto" style="display:none"></audio>
+<!-- [LEGACY-ENGINE:END] -->
 <video id="clipShareSource" playsinline webkit-playsinline muted loop style="display:none"></video>
 <canvas id="clipShareCanvas" width="960" height="540" style="display:none"></canvas>
 <canvas id="liteCanvas" width="160" height="120" style="display:none"></canvas>
@@ -2467,6 +2471,7 @@ if (navigator.connection && navigator.connection.addEventListener) {
 function triggerMovieFilePick() { document.getElementById('movieFileInput').click(); }
 function triggerSubFilePick() { document.getElementById('subFileInput').click(); }
 function triggerAltAudioPick() { document.getElementById('altAudioFileInput').click(); }
+// [LEGACY-ENGINE:START]
 
 function parseVttTime(ts) {
   const m = String(ts || '').trim().match(/^(?:(\d{1,2}):)?(\d{2}):(\d{2})\.(\d{3})$/);
@@ -2590,21 +2595,15 @@ function setAudioDelayVal(sec) {
 function nudgeAudioDelay(delta) { setAudioDelayVal(audioDelaySec + delta); }
 
 function onPlaybackSpeedChange(val) {
-  const rate = Math.max(0.5, Math.min(2, Number(val || 1)));
-  movieEl.playbackRate = rate;
-  syncAltAudioNow(false);
+  playerAdapter.setRate(val);
 }
 function onAspectChange(mode) {
-  movieEl.classList.remove('aspect-fill', 'aspect-16x9', 'aspect-4x3');
-  if (mode === 'fill') movieEl.classList.add('aspect-fill');
-  else if (mode === '16x9') movieEl.classList.add('aspect-16x9');
-  else if (mode === '4x3') movieEl.classList.add('aspect-4x3');
+  playerAdapter.setAspect(mode);
 }
 function setSubSize(sz) {
   subSizePref = (sz === 'sm' || sz === 'lg') ? sz : 'md';
   savePref('closeby_sub_size', subSizePref);
-  movieEl.classList.remove('sub-sm', 'sub-md', 'sub-lg');
-  movieEl.classList.add('sub-' + subSizePref);
+  playerAdapter.setSubSize(subSizePref);
   ['sm', 'md', 'lg'].forEach(function(k) {
     const b = document.getElementById('subSz' + k[0].toUpperCase() + k.slice(1));
     if (b) b.classList.toggle('accent', k === subSizePref);
@@ -2784,7 +2783,7 @@ function loadAltAudioBlob(blobOrFile, name) {
 function updateCinemaPlayingClass() {
   const pane = document.querySelector('.cinema-pane');
   if (!pane) return;
-  const playing = !!(movieEl && movieEl.src && !movieEl.paused && !movieEl.ended);
+  const playing = playerAdapter.isPlaying();
   pane.classList.toggle('playing-movie', playing);
   if (!playing) {
     if (timelineHideTimer) { clearTimeout(timelineHideTimer); timelineHideTimer = null; }
@@ -2812,7 +2811,7 @@ function armScrubSlider(approxSec) {
   const hint = document.getElementById('scrubArmHint');
   if (wrap) wrap.classList.add('armed');
   if (hint) {
-    hint.textContent = (typeof approxSec === 'number' && movieEl.duration)
+    hint.textContent = (typeof approxSec === 'number' && playerAdapter.getDuration())
       ? ('Click again to jump to ' + fmtSecJS(approxSec))
       : 'Click again to seek';
   }
@@ -2850,7 +2849,7 @@ function disarmScrubSlider() {
       e.stopPropagation();
       const r = shield.getBoundingClientRect();
       const frac = Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1)));
-      const approx = movieEl.duration ? (frac * movieEl.duration) : null;
+      const approx = playerAdapter.getDuration() ? (frac * playerAdapter.getDuration()) : null;
       armScrubSlider(approx);
     });
   }
@@ -2865,8 +2864,8 @@ function disarmScrubSlider() {
       document.getElementById('curTimeLbl').textContent = fmtSecJS(Number(this.value || 0));
     });
     slider.addEventListener('change', function() {
-      if (!movieEl.src || !scrubArmed) return;
-      movieEl.currentTime = Number(this.value || 0);
+      if (!playerAdapter.hasSource() || !scrubArmed) return;
+      playerAdapter.seek(Number(this.value || 0));
       setTimeout(disarmScrubSlider, 220);
     });
     slider.addEventListener('pointerup', function() {
@@ -3010,52 +3009,92 @@ movieEl.addEventListener('seeked', function() {
   sendEncryptedEvent({ type: 'seek', time: Math.max(0, (movieEl.currentTime || 0) - syncOffsetSec) });
 });
 movieEl.addEventListener('ratechange', function() { syncAltAudioNow(false); });
+// [LEGACY-ENGINE:END]
+
+// ── Player Adapter (decouples UI/sync/timeline from underlying engine) ───────
+const DEFAULT_PLAYER_ENGINE = 'legacy';
+let activePlayerEngine = DEFAULT_PLAYER_ENGINE;
+const playerAdapter = {
+  getEngine: function() { return activePlayerEngine; },
+  hasSource: function() { return !!movieEl.src; },
+  isPaused: function() { return !!movieEl.paused; },
+  isPlaying: function() { return !!(movieEl.src && !movieEl.paused && !movieEl.ended); },
+  getTime: function() { return Number(movieEl.currentTime || 0); },
+  getDuration: function() { return Number(movieEl.duration || 0); },
+  play: function() { return movieEl.play().catch(function() {}); },
+  pause: function() { movieEl.pause(); },
+  seek: function(sec) {
+    const maxT = movieEl.duration || 86400;
+    try { movieEl.currentTime = Math.max(0, Math.min(maxT, Number(sec || 0))); } catch (_) {}
+  },
+  setVolume: function(vol01) {
+    const v = Math.max(0, Math.min(1, Number(vol01)));
+    movieEl.volume = v;
+    const aa = document.getElementById('localAltAudio');
+    if (aa) aa.volume = v;
+  },
+  setRate: function(val) {
+    movieEl.playbackRate = Math.max(0.5, Math.min(2, Number(val || 1)));
+    syncAltAudioNow(false);
+  },
+  setAspect: function(mode) {
+    movieEl.classList.remove('aspect-fill', 'aspect-16x9', 'aspect-4x3');
+    if (mode === 'fill') movieEl.classList.add('aspect-fill');
+    else if (mode === '16x9') movieEl.classList.add('aspect-16x9');
+    else if (mode === '4x3') movieEl.classList.add('aspect-4x3');
+  },
+  setSubSize: function(sz) {
+    movieEl.classList.remove('sub-sm', 'sub-md', 'sub-lg');
+    movieEl.classList.add('sub-' + sz);
+  },
+  setVisible: function(show) {
+    movieEl.classList.toggle('show', !!show);
+  }
+};
 
 function toggleLocalPlayPause() {
-  if (!movieEl.src) { triggerMovieFilePick(); return; }
-  if (movieEl.paused) movieEl.play().catch(function() {});
-  else movieEl.pause();
+  if (!playerAdapter.hasSource()) { triggerMovieFilePick(); return; }
+  if (playerAdapter.isPaused()) playerAdapter.play();
+  else playerAdapter.pause();
 }
 function seekRelative(delta) {
-  if (!movieEl.src) return;
-  movieEl.currentTime = Math.max(0, Math.min(movieEl.duration || 86400, (movieEl.currentTime || 0) + delta));
+  if (!playerAdapter.hasSource()) return;
+  playerAdapter.seek(playerAdapter.getTime() + delta);
 }
 function onMovieVolumeInput(v) {
   userMovieVolPct = Math.max(0, Math.min(100, Number(v || 100)));
   savePref('closeby_vlc_vol', userMovieVolPct);
-  movieEl.volume = userMovieVolPct / 100;
-  const aa = document.getElementById('localAltAudio');
-  if (aa) aa.volume = userMovieVolPct / 100;
+  playerAdapter.setVolume(userMovieVolPct / 100);
 }
 function sendLocalMovieStatus() {
-  if (!movieEl.src) return;
+  if (!playerAdapter.hasSource()) return;
   sendEncryptedEvent({
     type: 'status',
-    time: Math.max(0, (movieEl.currentTime || 0) - syncOffsetSec),
-    state: movieEl.paused ? 'paused' : 'playing',
-    duration: Math.round(movieEl.duration || 0),
+    time: Math.max(0, playerAdapter.getTime() - syncOffsetSec),
+    state: playerAdapter.isPaused() ? 'paused' : 'playing',
+    duration: Math.round(playerAdapter.getDuration()),
     filename: ''
   });
 }
 function sendCurrentPlaybackToPeer() {
-  if (!movieEl.src) {
+  if (!playerAdapter.hasSource()) {
     sendEncryptedEvent({ type: 'sync_unavailable', text: 'Partner has no movie file open yet.' });
     return;
   }
   sendEncryptedEvent({
-    type: movieEl.paused ? 'pause' : 'play',
-    time: Math.max(0, (movieEl.currentTime || 0) - syncOffsetSec)
+    type: playerAdapter.isPaused() ? 'pause' : 'play',
+    time: Math.max(0, playerAdapter.getTime() - syncOffsetSec)
   });
 }
 function applyRemoteMovieEvent(e) {
-  if (!movieEl.src) return;
+  if (!playerAdapter.hasSource()) return;
   localIgnoreUntil = Date.now() + 1400;
   const target = Math.max(0, Number(e.time || 0) + syncOffsetSec);
-  if (Math.abs((movieEl.currentTime || 0) - target) > 1.2) {
-    try { movieEl.currentTime = target; } catch (_) {}
+  if (Math.abs(playerAdapter.getTime() - target) > 1.2) {
+    playerAdapter.seek(target);
   }
-  if (e.type === 'play') movieEl.play().catch(function() {});
-  else if (e.type === 'pause') movieEl.pause();
+  if (e.type === 'play') playerAdapter.play();
+  else if (e.type === 'pause') playerAdapter.pause();
   setStatus('Partner ' + e.type + ' @ ' + fmtSecJS(target), true, false);
 }
 function syncNow() {
@@ -3786,7 +3825,7 @@ function tuneOpusSdp(sdp) {
   if (!m) return sdp;
   const pt = m[1];
   const desired = { useinbandfec: '1', usedtx: '0', stereo: '0', maxaveragebitrate: '32000', minptime: '10' };
-  const fmtpRe = new RegExp('(a=fmtp:' + pt + '\s+)([^\r\n]+)', 'i');
+  const fmtpRe = new RegExp('(a=fmtp:' + pt + '\\s+)([^\\r\\n]+)', 'i');
   if (fmtpRe.test(sdp)) {
     return sdp.replace(fmtpRe, function(_, prefix, paramsStr) {
       const kv = {};
@@ -3801,7 +3840,7 @@ function tuneOpusSdp(sdp) {
       return prefix + Object.keys(kv).map(k => kv[k] === '' ? k : (k + '=' + kv[k])).join(';');
     });
   }
-  return sdp.replace(new RegExp('(a=rtpmap:' + pt + '\s+opus\/48000(?:\/\d+)?\r?\n)', 'i'), '$1a=fmtp:' + pt + ' minptime=10;useinbandfec=1;usedtx=0;stereo=0;maxaveragebitrate=32000\r\n');
+  return sdp.replace(new RegExp('(a=rtpmap:' + pt + '\\s+opus/48000(?:/\\d+)?\\r?\\n)', 'i'), '$1a=fmtp:' + pt + ' minptime=10;useinbandfec=1;usedtx=0;stereo=0;maxaveragebitrate=32000\r\n');
 }
 
 setInterval(function() {
@@ -3869,7 +3908,7 @@ async function onRtcSignal(fromSid, rawPayload) {
       if (remotePeerSharing && !wasSharing) {
         tileCoverFit = false;
         document.getElementById('tilesArea').classList.remove('cover-fit');
-        if (!remoteOnStage && !movieEl.src) toggleRemoteOnStage(true);
+        if (!remoteOnStage && !playerAdapter.hasSource()) toggleRemoteOnStage(true);
       }
     } else {
       rv.classList.remove('show');
@@ -3943,12 +3982,11 @@ function attachRemoteToStageVideo() {
 function toggleRemoteOnStage(force) {
   remoteOnStage = typeof force === 'boolean' ? force : !remoteOnStage;
   const sv = document.getElementById('stageShareVideo');
-  const mv = document.getElementById('localMovieVideo');
   const btn = document.getElementById('stagePinBtn');
   btn.classList.toggle('active', remoteOnStage);
   if (remoteOnStage && remoteVideoStream) {
     switchStageMode('cinema', true);
-    mv.classList.remove('show');
+    playerAdapter.setVisible(false);
     document.getElementById('stageCard').classList.add('hidden');
     attachRemoteToStageVideo();
   } else {
@@ -3956,7 +3994,7 @@ function toggleRemoteOnStage(force) {
     sv.classList.remove('show');
     sv.srcObject = null;
     resetStageZoom();
-    if (mv.src) mv.classList.add('show');
+    if (playerAdapter.hasSource()) playerAdapter.setVisible(true);
     else document.getElementById('stageCard').classList.remove('hidden');
   }
 }
@@ -6451,7 +6489,7 @@ function switchStageMode(mode, silent) {
   if (activeStageMode === 'arena') {
     toggleSyncPopover(false);
     document.getElementById('arenaInvitePill').classList.remove('show');
-    if (changed && !silent && movieEl.src && !movieEl.paused) movieEl.pause();
+    if (changed && !silent && playerAdapter.hasSource() && !playerAdapter.isPaused()) playerAdapter.pause();
     renderArenaView();
   }
 }
@@ -6540,7 +6578,7 @@ function nudgeSyncOffset(d) { setSyncOffsetVal(syncOffsetSec + d); }
 
 function startBreakTimer(mins) {
   const secs = Math.max(1, Number(mins || 5)) * 60;
-  if (movieEl.src && !movieEl.paused) movieEl.pause();
+  if (playerAdapter.hasSource() && !playerAdapter.isPaused()) playerAdapter.pause();
   applyBreakTimer(Date.now() + secs * 1000);
   sendGamePacket('_break', { action: 'start', secs: secs });
   toggleSyncPopover(false);
@@ -7058,7 +7096,7 @@ function resetChat() {
 function updateMatchHealth() {
   const el = document.getElementById('matchHealth');
   if (!el) return;
-  const ld = Math.round(movieEl.duration || 0), pd = Number(partnerInfo.duration || 0);
+  const ld = Math.round(playerAdapter.getDuration()), pd = Number(partnerInfo.duration || 0);
   if (!ld || !pd) { el.textContent = 'Match: --'; el.className = 'h-pill'; return; }
   const diff = Math.abs(ld - pd);
   if (diff <= 2) { el.textContent = 'Match: Same cut'; el.className = 'h-pill good'; }

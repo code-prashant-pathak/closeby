@@ -1,4 +1,4 @@
-const CACHE_NAME = 'closeby-pwa-v1.0.9-pathA';
+const CACHE_NAME = 'closeby-pwa-v1.0.9-p2';
 const ASSETS = ['./', './index.html', './manifest.json', './apple-touch-icon.png'];
 
 function isCacheableAsset(pathname) {

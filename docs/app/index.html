@@ -235,11 +235,9 @@
     display: none; transform-origin: center center;
   }
   .stage-video.show { display: block; }
-  /* [WASM-ENGINE:START] */
   movi-player.stage-video { position: relative; z-index: 1; background: #000; }
   movi-player.stage-video.aspect-16x9 { width: auto; height: auto; max-width: 100%; max-height: 100%; aspect-ratio: 16 / 9; }
   movi-player.stage-video.aspect-4x3 { width: auto; height: auto; max-width: 100%; max-height: 100%; aspect-ratio: 4 / 3; }
-  /* [WASM-ENGINE:END] */
   .laser-canvas {
     position: absolute; inset: 0; width: 100%; height: 100%;
     pointer-events: none; z-index: 18;
@@ -314,12 +312,6 @@
     border: 1px solid var(--border); background: var(--bg-elevated);
     color: var(--text); font-size: 10px; font-weight: 700; outline: none;
   }
-  .stage-video.aspect-fill { object-fit: cover; }
-  .stage-video.aspect-16x9 { object-fit: fill; aspect-ratio: 16 / 9; max-height: 100%; max-width: 100%; }
-  .stage-video.aspect-4x3  { object-fit: fill; aspect-ratio: 4 / 3; max-height: 100%; max-width: 100%; }
-  .stage-video.sub-sm::cue { font-size: 82%; }
-  .stage-video.sub-md::cue { font-size: 100%; }
-  .stage-video.sub-lg::cue { font-size: 128%; }
   .controls-row { display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-wrap: wrap; }
   .ctrl-group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
   .p-btn {
@@ -860,9 +852,6 @@
     <main class="main-stage-pane">
       <section class="cinema-pane">
         <div class="stage-viewport" id="stageViewport">
-          <!-- [LEGACY-ENGINE:START] -->
-          <video class="stage-video sub-md" id="localMovieVideo" playsinline webkit-playsinline></video>
-          <!-- [LEGACY-ENGINE:END] -->
           <video class="stage-video" id="stageShareVideo" autoplay playsinline webkit-playsinline muted></video>
           <canvas class="laser-canvas" id="laserCanvas"></canvas>
           <button class="zoom-badge" id="zoomResetBtn" type="button" onclick="resetStageZoom()">1.0× Reset</button>
@@ -903,15 +892,6 @@
                 <button class="p-btn" type="button" onclick="setSubDelayVal(0)">0</button>
               </div>
             </div>
-            <div class="pop-row" title="Shift external +Audio language file relative to video">
-              <span>Audio Delay</span>
-              <div class="nudge-group">
-                <button class="p-btn" type="button" onclick="nudgeAudioDelay(-0.05)">-50ms</button>
-                <span class="nudge-val" id="audioDelayLbl">0.00s</span>
-                <button class="p-btn" type="button" onclick="nudgeAudioDelay(0.05)">+50ms</button>
-                <button class="p-btn" type="button" onclick="setAudioDelayVal(0)">0</button>
-              </div>
-            </div>
             <div class="pop-row">
               <span>Speed / Aspect</span>
               <div class="nudge-group">
@@ -939,14 +919,10 @@
                 <button class="p-btn" id="subSzLg" type="button" onclick="setSubSize('lg')">L</button>
               </div>
             </div>
-            <div class="pop-row" title="Switch between safe native <video> and VLC-like WASM player (inbuilt MKV multi-audio & subtitles)">
-              <span>Player Engine</span>
+            <div class="pop-row" title="Temporarily show/hide built-in player menu (chapters, stats, track list)">
+              <span>Player Menu</span>
               <div class="nudge-group">
-                <select class="track-select" id="engineSel" onchange="onPlayerEngineChange(this.value)">
-                  <option value="legacy" selected>Legacy (&lt;video&gt;)</option>
-                  <option value="wasm">WASM (MKV/Audio)</option>
-                </select>
-                <button class="p-btn" id="wasmMenuBtn" type="button" style="display:none" onclick="toggleWasmNativeMenu()" title="Temporarily show/hide built-in player menu (chapters, stats, tracks)">Menu</button>
+                <button class="p-btn" id="wasmMenuBtn" type="button" onclick="toggleWasmNativeMenu()">Show Menu</button>
               </div>
             </div>
             <div class="pop-row">
@@ -993,10 +969,9 @@
                 <span>Vol</span>
                 <input class="vol-slider" id="movieVolSlider" type="range" min="0" max="100" value="100" oninput="onMovieVolumeInput(this.value)">
               </div>
-              <select class="track-select" id="audioTrackSel" onchange="onAudioTrackChange(this.value)" title="Switch embedded audio track (WASM mode: all browsers; Legacy: Safari or +Audio)">
+              <select class="track-select" id="audioTrackSel" onchange="onAudioTrackChange(this.value)" title="Switch embedded audio track">
                 <option value="">Audio</option>
               </select>
-              <button class="p-btn" type="button" onclick="triggerAltAudioPick()" title="Load external language audio file (.mp3, .m4a, .aac, .ogg, .opus, .wav, .flac)">+Audio</button>
               <select class="track-select" id="subTrackSel" onchange="onSubTrackChange(this.value)" title="Switch subtitle track or turn subtitles off">
                 <option value="">Subs</option>
                 <option value="-1">Subs: Off</option>
@@ -1319,15 +1294,11 @@
 
 <!-- Hidden File Inputs & Media Helpers -->
 <input type="file" id="movieFileInput" accept="video/*,.mkv,.mp4,.mov,.m4v,.webm,.avi,.ts" style="display:none">
-<input type="file" id="altAudioFileInput" accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac" style="display:none">
 <input type="file" id="subFileInput" accept=".srt,.vtt,.ass,.ssa,.sub,text/plain" style="display:none">
 <input type="file" id="chatPhotoInput" accept="image/*" style="display:none">
 <input type="file" id="clipSlideInput" accept="video/*,image/*" style="display:none">
 <input type="file" id="sendFileInput" accept=".mkv,.mp4,.mov,.m4v,.webm,.avi,.ts,.srt,.ass,.ssa,.vtt,.sub" style="display:none">
 <audio id="remoteAudio" autoplay></audio>
-<!-- [LEGACY-ENGINE:START] -->
-<audio id="localAltAudio" preload="auto" style="display:none"></audio>
-<!-- [LEGACY-ENGINE:END] -->
 <video id="clipShareSource" playsinline webkit-playsinline muted loop style="display:none"></video>
 <canvas id="clipShareCanvas" width="960" height="540" style="display:none"></canvas>
 <canvas id="liteCanvas" width="160" height="120" style="display:none"></canvas>
@@ -1410,32 +1381,19 @@ let preferredFacing = 'user';
 let partnerRxCap = loadStr('closeby_rx_cap', '');
 let remoteRequestedTxCap = '';
 
-let localMovieUrl = '';
 let localMovieName = '';
-let localSubUrl = '';
-let localSubTracks = [];
-let activeSubTrackId = '';
 let subDelaySec = 0;
-let audioDelaySec = 0;
 let subSizePref = loadStr('closeby_sub_size', 'md');
-let localAltAudioUrl = '';
-let localAltAudioName = '';
-let activeAudioChoice = '';
-let movieAudioListenersBound = false;
-let lastPickedMovieFile = null;
-let lastPickedMovieName = '';
 let moviEl = null;
 let moviLoadPromise = null;
 let moviHasSource = false;
-let moviLoadedReady = false;
 let moviNativeMenuOn = false;
-let moviPendingSeekSec = null;
-let moviPendingPlay = false;
 let moviActiveAudioId = '';
 let moviActiveSubId = '';
 let moviDurationCache = 0;
 let moviSwitching = false;
 let moviSwitchTimer = null;
+let pendingWasmSubs = [];
 let timelineHideTimer = null;
 let scrubArmed = false;
 let scrubArmTimer = null;
@@ -2383,7 +2341,6 @@ function leaveRoom() {
   roomKeyDisplay = ''; roomKeyNorm = ''; roomIdHex = ''; roomAesKey = null;
   clearLocalMediaExtras();
   setSubDelayVal(0);
-  setAudioDelayVal(0);
   disarmScrubSlider();
   updateCinemaPlayingClass();
   resetChat();
@@ -2499,39 +2456,8 @@ if (navigator.connection && navigator.connection.addEventListener) {
 
 function triggerMovieFilePick() { document.getElementById('movieFileInput').click(); }
 function triggerSubFilePick() { document.getElementById('subFileInput').click(); }
-function triggerAltAudioPick() {
-  if (activePlayerEngine === 'wasm') {
-    chatNotice('ℹ️ WASM mode reads inbuilt multi-audio directly from MKV/MP4. Switch Tune → Player Engine to Legacy to pair a separate +Audio file.');
-    return;
-  }
-  document.getElementById('altAudioFileInput').click();
-}
-// [LEGACY-ENGINE:START]
 
-function parseVttTime(ts) {
-  const m = String(ts || '').trim().match(/^(?:(\d{1,2}):)?(\d{2}):(\d{2})\.(\d{3})$/);
-  if (!m) return null;
-  return (Number(m[1] || 0) * 3600) + (Number(m[2]) * 60) + Number(m[3]) + (Number(m[4]) / 1000);
-}
-function fmtVttTime(sec) {
-  const msTotal = Math.max(0, Math.round(sec * 1000));
-  const h = Math.floor(msTotal / 3600000);
-  const m = Math.floor((msTotal % 3600000) / 60000);
-  const s = Math.floor((msTotal % 60000) / 1000);
-  const ms = msTotal % 1000;
-  return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') + '.' + String(ms).padStart(3, '0');
-}
-function shiftVttTimestamps(vtt, offsetSec) {
-  if (!offsetSec) return vtt;
-  return vtt.replace(/((?:\d{1,2}:)?\d{2}:\d{2}\.\d{3})(\s*-->\s*)((?:\d{1,2}:)?\d{2}:\d{2}\.\d{3})/g, function(full, t1, sep, t2) {
-    const s1 = parseVttTime(t1);
-    const s2 = parseVttTime(t2);
-    if (s1 === null || s2 === null) return full;
-    const n1 = Math.max(0, s1 + offsetSec);
-    const n2 = Math.max(n1 + 0.05, s2 + offsetSec);
-    return fmtVttTime(n1) + sep + fmtVttTime(n2);
-  });
-}
+// ── Subtitle Format Conversion (.ass/.ssa/.srt -> .vtt for external +SRT) ────
 function parseAssTimeToVtt(ts) {
   const m = String(ts || '').trim().match(/^(\d{1,2}):(\d{2}):(\d{2})\.(\d{1,3})$/);
   if (!m) return '';
@@ -2582,37 +2508,12 @@ function srtToVtt(srtText) {
   });
   return 'WEBVTT\n\n' + converted;
 }
-function guessSubLang(name) {
-  const m = String(name || '').toLowerCase().match(/(?:^|[._\s-])(en|eng|hi|hin|ja|jpn|ko|kor|es|spa|fr|fre|de|ger|ta|tam|te|tel|bn|ben|mr|mar|pt|por|it|ita|ru|rus|zh|chi|ar|ara)(?:[._\s-]|$)/);
-  if (!m) return 'en';
-  const map = { eng:'en', hin:'hi', jpn:'ja', kor:'ko', spa:'es', fre:'fr', ger:'de', tam:'ta', tel:'te', ben:'bn', mar:'mr', por:'pt', ita:'it', rus:'ru', chi:'zh', ara:'ar' };
-  return map[m[1]] || m[1];
-}
-function revokeSubTrackUrls() {
-  localSubTracks.forEach(function(item) {
-    if (item.url) { try { URL.revokeObjectURL(item.url); } catch (_) {} item.url = ''; }
-  });
-  if (localSubUrl) { try { URL.revokeObjectURL(localSubUrl); } catch (_) {} localSubUrl = ''; }
-}
-function clearAltAudio() {
-  const aa = document.getElementById('localAltAudio');
-  if (aa) { try { aa.pause(); aa.removeAttribute('src'); aa.load(); } catch (_) {} }
-  if (localAltAudioUrl) { try { URL.revokeObjectURL(localAltAudioUrl); } catch (_) {} localAltAudioUrl = ''; }
-  localAltAudioName = '';
-  if (activeAudioChoice === 'ext') activeAudioChoice = '';
-  const mv = document.getElementById('localMovieVideo');
-  if (mv) { mv.muted = false; mv.volume = userMovieVolPct / 100; }
-}
+
+// ── Shared Media Controls ────────────────────────────────────────────────────
 function clearLocalMediaExtras() {
-  revokeSubTrackUrls();
-  localSubTracks = [];
-  activeSubTrackId = '';
-  const mv = document.getElementById('localMovieVideo');
-  if (mv) Array.from(mv.querySelectorAll('track')).forEach(t => t.remove());
-  clearAltAudio();
-  if (typeof resetWasmPlayerSource === 'function') resetWasmPlayerSource();
-  lastPickedMovieFile = null;
-  lastPickedMovieName = '';
+  pendingWasmSubs = [];
+  localMovieName = '';
+  resetWasmPlayerSource();
   refreshAudioTrackDropdown();
   refreshSubTrackDropdown();
 }
@@ -2620,28 +2521,12 @@ function setSubDelayVal(sec) {
   subDelaySec = Math.max(-15, Math.min(15, Math.round(Number(sec || 0) * 4) / 4));
   const lbl = document.getElementById('subDelayLbl');
   if (lbl) lbl.textContent = (subDelaySec > 0 ? '+' : '') + subDelaySec.toFixed(2) + 's';
-  if (activePlayerEngine === 'wasm') {
-    if (typeof applyWasmSubDelay === 'function') applyWasmSubDelay(subDelaySec);
-  } else if (localSubTracks.length > 0) {
-    rebuildMovieSubTracks();
-  }
+  applyWasmSubDelay(subDelaySec);
 }
 function nudgeSubDelay(delta) { setSubDelayVal(subDelaySec + delta); }
 
-function setAudioDelayVal(sec) {
-  audioDelaySec = Math.max(-5, Math.min(5, Math.round(Number(sec || 0) * 20) / 20));
-  const lbl = document.getElementById('audioDelayLbl');
-  if (lbl) lbl.textContent = (audioDelaySec > 0 ? '+' : '') + audioDelaySec.toFixed(2) + 's';
-  syncAltAudioNow(false);
-}
-function nudgeAudioDelay(delta) { setAudioDelayVal(audioDelaySec + delta); }
-
-function onPlaybackSpeedChange(val) {
-  playerAdapter.setRate(val);
-}
-function onAspectChange(mode) {
-  playerAdapter.setAspect(mode);
-}
+function onPlaybackSpeedChange(val) { playerAdapter.setRate(val); }
+function onAspectChange(mode) { playerAdapter.setAspect(mode); }
 function setSubSize(sz) {
   subSizePref = (sz === 'sm' || sz === 'lg') ? sz : 'md';
   savePref('closeby_sub_size', subSizePref);
@@ -2650,191 +2535,6 @@ function setSubSize(sz) {
     const b = document.getElementById('subSz' + k[0].toUpperCase() + k.slice(1));
     if (b) b.classList.toggle('accent', k === subSizePref);
   });
-}
-
-function getNativeEmbeddedTextTracks(mv) {
-  const list = [];
-  if (!mv || !mv.textTracks) return list;
-  const domTracks = new Set(Array.from(mv.querySelectorAll('track')).map(t => t.track));
-  for (let i = 0; i < mv.textTracks.length; i++) {
-    const tt = mv.textTracks[i];
-    if (!tt || domTracks.has(tt)) continue;
-    if (tt.kind === 'subtitles' || tt.kind === 'captions') list.push({ idx: i, track: tt });
-  }
-  return list;
-}
-function applyActiveSubtitleSelection() {
-  const mv = document.getElementById('localMovieVideo');
-  if (!mv || !mv.textTracks) return;
-  const domTrackEls = Array.from(mv.querySelectorAll('track'));
-  for (let i = 0; i < mv.textTracks.length; i++) mv.textTracks[i].mode = 'disabled';
-  if (!activeSubTrackId || activeSubTrackId === '-1') return;
-  if (activeSubTrackId.startsWith('emb:')) {
-    const idx = Number(activeSubTrackId.slice(4));
-    if (mv.textTracks[idx]) mv.textTracks[idx].mode = 'showing';
-    return;
-  }
-  const el = domTrackEls.find(t => t.getAttribute('data-sub-id') === activeSubTrackId);
-  if (el && el.track) el.track.mode = 'showing';
-}
-function refreshSubTrackDropdown() {
-  const sel = document.getElementById('subTrackSel');
-  if (!sel) return;
-  if (activePlayerEngine === 'wasm' && typeof refreshWasmSubDropdown === 'function') {
-    refreshWasmSubDropdown(sel);
-    return;
-  }
-  const mv = document.getElementById('localMovieVideo');
-  const embedded = getNativeEmbeddedTextTracks(mv);
-  const total = localSubTracks.length + embedded.length;
-  sel.textContent = '';
-  const def = document.createElement('option');
-  def.value = ''; def.textContent = total ? ('Subs (' + total + ')') : 'Subs';
-  sel.appendChild(def);
-  const off = document.createElement('option');
-  off.value = '-1'; off.textContent = 'Subs: Off';
-  sel.appendChild(off);
-  embedded.forEach(function(item) {
-    const opt = document.createElement('option');
-    opt.value = 'emb:' + item.idx;
-    const parts = [item.track.language, item.track.label].filter(Boolean);
-    opt.textContent = parts.length ? parts.join(' · ') : ('Embedded #' + (item.idx + 1));
-    sel.appendChild(opt);
-  });
-  localSubTracks.forEach(function(item) {
-    const opt = document.createElement('option');
-    opt.value = item.id; opt.textContent = item.label;
-    sel.appendChild(opt);
-  });
-  if (activeSubTrackId && Array.from(sel.options).some(o => o.value === activeSubTrackId)) sel.value = activeSubTrackId;
-}
-function rebuildMovieSubTracks() {
-  const mv = document.getElementById('localMovieVideo');
-  if (!mv) return;
-  Array.from(mv.querySelectorAll('track')).forEach(t => t.remove());
-  revokeSubTrackUrls();
-  localSubTracks.forEach(function(item) {
-    const shifted = shiftVttTimestamps(item.vtt, subDelaySec);
-    item.url = URL.createObjectURL(new Blob([shifted], { type: 'text/vtt;charset=utf-8' }));
-    if (item.id === activeSubTrackId) localSubUrl = item.url;
-    const tr = document.createElement('track');
-    tr.kind = 'subtitles'; tr.label = item.label; tr.srclang = item.srclang || 'en';
-    tr.src = item.url; tr.setAttribute('data-sub-id', item.id);
-    if (item.id === activeSubTrackId) tr.default = true;
-    tr.addEventListener('load', applyActiveSubtitleSelection);
-    mv.appendChild(tr);
-  });
-  setTimeout(applyActiveSubtitleSelection, 120);
-  refreshSubTrackDropdown();
-}
-function onSubTrackChange(val) {
-  if (activePlayerEngine === 'wasm' && typeof onWasmSubTrackChange === 'function') {
-    onWasmSubTrackChange(val);
-    return;
-  }
-  activeSubTrackId = val || '-1';
-  applyActiveSubtitleSelection();
-  refreshSubTrackDropdown();
-}
-
-function refreshAudioTrackDropdown() {
-  const sel = document.getElementById('audioTrackSel');
-  if (!sel) return;
-  if (activePlayerEngine === 'wasm' && typeof refreshWasmAudioDropdown === 'function') {
-    refreshWasmAudioDropdown(sel);
-    return;
-  }
-  const mv = document.getElementById('localMovieVideo');
-  const tracks = (mv && mv.audioTracks) ? mv.audioTracks : null;
-  sel.textContent = '';
-  const hasNative = !!(tracks && tracks.length > 0);
-  const count = (tracks ? tracks.length : 0) + (localAltAudioUrl ? 1 : 0);
-  const def = document.createElement('option');
-  def.value = ''; def.textContent = count > 1 ? ('Audio (' + count + ')') : (localAltAudioUrl ? 'Audio (Default)' : 'Audio');
-  sel.appendChild(def);
-  if (hasNative) {
-    for (let i = 0; i < tracks.length; i++) {
-      const t = tracks[i];
-      const opt = document.createElement('option');
-      opt.value = 'track:' + i;
-      const parts = [t.language, t.label].filter(Boolean);
-      opt.textContent = parts.length ? parts.join(' · ') : ('Track #' + (i + 1));
-      sel.appendChild(opt);
-      if (!activeAudioChoice && t.enabled) activeAudioChoice = 'track:' + i;
-    }
-  } else if (!localAltAudioUrl) {
-    const hint = document.createElement('option');
-    hint.value = '_hint';
-    hint.textContent = (mv && mv.audioTracks === undefined) ? 'Embedded: Safari or +Audio' : 'Default track';
-    sel.appendChild(hint);
-  }
-  if (localAltAudioUrl) {
-    const extOpt = document.createElement('option');
-    extOpt.value = 'ext'; extOpt.textContent = 'Ext · ' + (localAltAudioName || 'Audio');
-    sel.appendChild(extOpt);
-  }
-  if (activeAudioChoice && Array.from(sel.options).some(o => o.value === activeAudioChoice)) sel.value = activeAudioChoice;
-  else if (hasNative && tracks.length === 1 && !localAltAudioUrl) sel.value = 'track:0';
-}
-function syncAltAudioNow(forcePlayState) {
-  const mv = document.getElementById('localMovieVideo');
-  const aa = document.getElementById('localAltAudio');
-  if (!mv || !aa || activeAudioChoice !== 'ext' || !localAltAudioUrl) return;
-  const target = Math.max(0, (mv.currentTime || 0) + audioDelaySec);
-  if (Math.abs((aa.currentTime || 0) - target) > 0.25) {
-    try { aa.currentTime = target; } catch (_) {}
-  }
-  aa.playbackRate = mv.playbackRate || 1;
-  aa.volume = userMovieVolPct / 100;
-  if (forcePlayState) {
-    if (mv.paused) aa.pause();
-    else aa.play().catch(function() {});
-  }
-}
-function onAudioTrackChange(val) {
-  if (activePlayerEngine === 'wasm' && typeof onWasmAudioTrackChange === 'function') {
-    onWasmAudioTrackChange(val);
-    return;
-  }
-  const mv = document.getElementById('localMovieVideo');
-  const aa = document.getElementById('localAltAudio');
-  if (val === '_hint') {
-    chatNotice('ℹ️ Embedded multi-audio works natively in Safari. In Chrome/Edge enable #enable-experimental-web-platform-features, in Firefox set media.track.enabled=true, or click +Audio to load a synced language file (.mp3/.m4a).');
-    refreshAudioTrackDropdown();
-    return;
-  }
-  if (val === 'ext' && localAltAudioUrl) {
-    activeAudioChoice = 'ext';
-    mv.muted = true;
-    syncAltAudioNow(true);
-    chatNotice('🔊 Switched audio to external track: ' + (localAltAudioName || 'Audio'));
-    return;
-  }
-  if (aa) aa.pause();
-  mv.muted = false;
-  mv.volume = userMovieVolPct / 100;
-  activeAudioChoice = val || '';
-  if (val && val.startsWith('track:') && mv.audioTracks) {
-    const idx = Number(val.slice(6));
-    for (let i = 0; i < mv.audioTracks.length; i++) mv.audioTracks[i].enabled = (i === idx);
-    const picked = mv.audioTracks[idx];
-    const lbl = picked ? ([picked.language, picked.label].filter(Boolean).join(' · ') || ('Track #' + (idx + 1))) : ('Track #' + (idx + 1));
-    chatNotice('🔊 Switched audio track to ' + lbl);
-  }
-  refreshAudioTrackDropdown();
-}
-function loadAltAudioBlob(blobOrFile, name) {
-  const aa = document.getElementById('localAltAudio');
-  const mv = document.getElementById('localMovieVideo');
-  if (localAltAudioUrl) { try { URL.revokeObjectURL(localAltAudioUrl); } catch (_) {} }
-  localAltAudioUrl = URL.createObjectURL(blobOrFile);
-  localAltAudioName = name || 'External Audio';
-  aa.src = localAltAudioUrl;
-  activeAudioChoice = 'ext';
-  mv.muted = true;
-  syncAltAudioNow(true);
-  refreshAudioTrackDropdown();
-  chatNotice('🔊 Loaded external audio track: ' + localAltAudioName);
 }
 
 // ── Hover-Only Timeline & 2-Click Seek Protection ────────────────────────────
@@ -2935,74 +2635,7 @@ function disarmScrubSlider() {
   }
 })();
 
-function loadMovieBlob(blobOrFile, name) {
-  lastPickedMovieFile = blobOrFile;
-  lastPickedMovieName = name || 'Local Video';
-  if (activePlayerEngine === 'wasm' && typeof loadMovieInWasm === 'function') {
-    loadMovieInWasm(blobOrFile, lastPickedMovieName);
-    return;
-  }
-  const mv = document.getElementById('localMovieVideo');
-  const replacingMovie = !!localMovieUrl;
-  if (localMovieUrl) { try { URL.revokeObjectURL(localMovieUrl); } catch (_) {} }
-  clearAltAudio();
-  if (replacingMovie) {
-    revokeSubTrackUrls();
-    localSubTracks = [];
-    activeSubTrackId = '';
-    Array.from(mv.querySelectorAll('track')).forEach(t => t.remove());
-  }
-  setSubDelayVal(0);
-  setAudioDelayVal(0);
-  disarmScrubSlider();
-  localMovieUrl = URL.createObjectURL(blobOrFile);
-  localMovieName = name || 'Local Video';
-  mv.src = localMovieUrl;
-  mv.muted = false;
-  mv.volume = userMovieVolPct / 100;
-  mv.classList.add('show');
-  remoteOnStage = false;
-  document.getElementById('stageShareVideo').classList.remove('show');
-  document.getElementById('stageCard').classList.add('hidden');
-  switchStageMode('cinema', true);
-  if (!replacingMovie && localSubTracks.length > 0) rebuildMovieSubTracks();
-  refreshAudioTrackDropdown();
-  refreshSubTrackDropdown();
-  updateCinemaPlayingClass();
-  chatNotice('🎬 Loaded ' + localMovieName + ' locally (zero upload).');
-}
-
-function loadSubtitleText(rawText, name) {
-  const label = name || 'Subtitles';
-  const ext = label.includes('.') ? label.slice(label.lastIndexOf('.')).toLowerCase() : '';
-  const cleanText = String(rawText || '').trim();
-  if (ext === '.sub' && /^\{\d+\}\{\d+\}/.test(cleanText)) {
-    chatNotice('⚠️ MicroDVD .sub format needs frame-rate conversion. Please convert to .srt, .vtt, or .ass first.');
-    return;
-  }
-  const vtt = srtToVtt(rawText);
-  if (!/-->/.test(vtt)) {
-    chatNotice('⚠️ Could not find valid subtitle timestamps in "' + label + '". Supported: .srt, .vtt, .ass, .ssa.');
-    return;
-  }
-  const existingIdx = localSubTracks.findIndex(t => t.label === label);
-  const trackId = existingIdx >= 0 ? localSubTracks[existingIdx].id : ('sub:' + (Date.now().toString(36) + localSubTracks.length));
-  const entry = { id: trackId, label: label, url: '', vtt: vtt, srclang: guessSubLang(label) };
-  if (existingIdx >= 0) {
-    if (localSubTracks[existingIdx].url) { try { URL.revokeObjectURL(localSubTracks[existingIdx].url); } catch (_) {} }
-    localSubTracks[existingIdx] = entry;
-  } else {
-    localSubTracks.push(entry);
-  }
-  activeSubTrackId = trackId;
-  if (activePlayerEngine === 'wasm' && typeof addExternalSubToWasm === 'function') {
-    addExternalSubToWasm(rawText, vtt, label);
-    return;
-  }
-  rebuildMovieSubTracks();
-  chatNotice('💬 Loaded subtitle: ' + label + (subDelaySec ? (' (delay ' + subDelaySec.toFixed(2) + 's)') : ''));
-}
-
+// ── File Pickers ─────────────────────────────────────────────────────────────
 document.getElementById('movieFileInput').addEventListener('change', function() {
   const f = this.files && this.files[0]; this.value = '';
   if (f) loadMovieBlob(f, f.name);
@@ -3011,155 +2644,66 @@ document.getElementById('subFileInput').addEventListener('change', async functio
   const f = this.files && this.files[0]; this.value = '';
   if (f) loadSubtitleText(await f.text(), f.name);
 });
-document.getElementById('altAudioFileInput').addEventListener('change', function() {
-  const f = this.files && this.files[0]; this.value = '';
-  if (f) loadAltAudioBlob(f, f.name);
-});
-document.getElementById('localAltAudio').addEventListener('loadedmetadata', function() { syncAltAudioNow(true); });
 
-const movieEl = document.getElementById('localMovieVideo');
-movieEl.addEventListener('error', function() {
-  chatNotice('⚠️ Browser cannot decode this container/audio codec natively (e.g., MKV AC3/DTS/EAC3). Remux to MP4 (AAC) or use desktop closeby.exe (VLC).');
-});
-movieEl.addEventListener('loadedmetadata', function() {
-  document.getElementById('durTimeLbl').textContent = fmtSecJS(movieEl.duration || 0);
-  document.getElementById('scrubSlider').max = String(Math.floor(movieEl.duration || 100));
-  if (!movieAudioListenersBound) {
-    movieAudioListenersBound = true;
-    if (movieEl.audioTracks && typeof movieEl.audioTracks.addEventListener === 'function') {
-      movieEl.audioTracks.addEventListener('addtrack', refreshAudioTrackDropdown);
-      movieEl.audioTracks.addEventListener('removetrack', refreshAudioTrackDropdown);
-      movieEl.audioTracks.addEventListener('change', refreshAudioTrackDropdown);
-    }
-    if (movieEl.textTracks && typeof movieEl.textTracks.addEventListener === 'function') {
-      movieEl.textTracks.addEventListener('addtrack', refreshSubTrackDropdown);
-      movieEl.textTracks.addEventListener('removetrack', refreshSubTrackDropdown);
-    }
-  }
-  refreshAudioTrackDropdown();
-  refreshSubTrackDropdown();
-  if (localSubTracks.length > 0) setTimeout(applyActiveSubtitleSelection, 120);
-  updateMatchHealth();
-  sendLocalMovieStatus();
-  updateCinemaPlayingClass();
-});
-movieEl.addEventListener('timeupdate', function() {
-  if (!movieEl.duration) return;
-  document.getElementById('curTimeLbl').textContent = fmtSecJS(movieEl.currentTime || 0);
-  if (!scrubArmed) document.getElementById('scrubSlider').value = String(Math.floor(movieEl.currentTime || 0));
-  if (activeAudioChoice === 'ext' && localAltAudioUrl) {
-    const aa = document.getElementById('localAltAudio');
-    const target = Math.max(0, (movieEl.currentTime || 0) + audioDelaySec);
-    if (aa && Math.abs((aa.currentTime || 0) - target) > 0.35) {
-      try { aa.currentTime = target; } catch (_) {}
-    }
-  }
-});
-movieEl.addEventListener('play', function() {
-  document.getElementById('playPauseBtn').textContent = 'Pause';
-  updateCinemaPlayingClass();
-  revealTimelineTemporarily(false);
-  syncAltAudioNow(true);
-  if (Date.now() < localIgnoreUntil) return;
-  sendEncryptedEvent({ type: 'play', time: Math.max(0, (movieEl.currentTime || 0) - syncOffsetSec) });
-});
-movieEl.addEventListener('pause', function() {
-  document.getElementById('playPauseBtn').textContent = 'Play';
-  updateCinemaPlayingClass();
-  syncAltAudioNow(true);
-  if (Date.now() < localIgnoreUntil) return;
-  sendEncryptedEvent({ type: 'pause', time: Math.max(0, (movieEl.currentTime || 0) - syncOffsetSec) });
-});
-movieEl.addEventListener('ended', function() { updateCinemaPlayingClass(); });
-movieEl.addEventListener('seeked', function() {
-  syncAltAudioNow(true);
-  if (Date.now() < localIgnoreUntil) return;
-  sendEncryptedEvent({ type: 'seek', time: Math.max(0, (movieEl.currentTime || 0) - syncOffsetSec) });
-});
-movieEl.addEventListener('ratechange', function() { syncAltAudioNow(false); });
-// [LEGACY-ENGINE:END]
-
-// ── Player Adapter (decouples UI/sync/timeline from underlying engine) ───────
-const DEFAULT_PLAYER_ENGINE = 'legacy';
+// ── Player Adapter (movi-player WASM Engine) ─────────────────────────────────
 const MOVI_SCRIPT_URL = '/vendor/movi-player/element.slim.global.js';
 const MOVI_WASM_URL = '/vendor/movi-player/movi.wasm';
-let activePlayerEngine = loadStr('closeby_player_engine', DEFAULT_PLAYER_ENGINE) === 'wasm' ? 'wasm' : 'legacy';
-
-function useWasm() { return activePlayerEngine === 'wasm' && !!moviEl; }
 
 const playerAdapter = {
-  getEngine: function() { return activePlayerEngine; },
-  hasSource: function() { return useWasm() ? moviHasSource : !!movieEl.src; },
-  isPaused: function() { return useWasm() ? (!moviHasSource || !!moviEl.paused) : !!movieEl.paused; },
-  isPlaying: function() { return useWasm() ? (moviHasSource && !moviEl.paused && !moviEl.ended) : !!(movieEl.src && !movieEl.paused && !movieEl.ended); },
-  getTime: function() { return useWasm() ? Number(moviEl.currentTime || 0) : Number(movieEl.currentTime || 0); },
-  getDuration: function() { return useWasm() ? Number(moviEl.duration || moviDurationCache || 0) : Number(movieEl.duration || 0); },
+  getEngine: function() { return 'wasm'; },
+  hasSource: function() { return !!moviEl && moviHasSource; },
+  isPaused: function() { return !moviEl || !moviHasSource || !!moviEl.paused; },
+  isPlaying: function() { return !!(moviEl && moviHasSource && !moviEl.paused && !moviEl.ended); },
+  getTime: function() { return moviEl ? Number(moviEl.currentTime || 0) : 0; },
+  getDuration: function() { return moviEl ? Number(moviEl.duration || moviDurationCache || 0) : 0; },
   play: function() {
-    if (useWasm()) {
-      try { const p = moviEl.play(); return (p && typeof p.catch === 'function') ? p.catch(function() {}) : undefined; } catch (_) { return; }
-    }
-    return movieEl.play().catch(function() {});
+    if (!moviEl) return;
+    try { const p = moviEl.play(); return (p && typeof p.catch === 'function') ? p.catch(function() {}) : undefined; } catch (_) {}
   },
   pause: function() {
-    if (useWasm()) { try { moviEl.pause(); } catch (_) {} return; }
-    movieEl.pause();
+    if (!moviEl) return;
+    try { moviEl.pause(); } catch (_) {}
   },
   seek: function(sec) {
+    if (!moviEl) return;
     const dur = this.getDuration();
     const clamped = Math.max(0, Math.min(dur || 86400, Number(sec || 0)));
-    if (useWasm()) { try { moviEl.currentTime = clamped; } catch (_) {} return; }
-    try { movieEl.currentTime = clamped; } catch (_) {}
+    try { moviEl.currentTime = clamped; } catch (_) {}
   },
   setVolume: function(vol01) {
+    if (!moviEl) return;
     const v = Math.max(0, Math.min(1, Number(vol01)));
-    if (useWasm()) { try { moviEl.volume = v; } catch (_) {} return; }
-    movieEl.volume = v;
-    const aa = document.getElementById('localAltAudio');
-    if (aa) aa.volume = v;
+    try { moviEl.volume = v; } catch (_) {}
   },
   setRate: function(val) {
+    if (!moviEl) return;
     const r = Math.max(0.5, Math.min(2, Number(val || 1)));
-    if (useWasm()) { try { moviEl.playbackRate = r; } catch (_) {} return; }
-    movieEl.playbackRate = r;
-    syncAltAudioNow(false);
+    try { moviEl.playbackRate = r; } catch (_) {}
   },
   setAspect: function(mode) {
-    if (useWasm()) {
-      moviEl.classList.remove('aspect-16x9', 'aspect-4x3');
-      if (mode === 'fill') moviEl.setAttribute('objectfit', 'cover');
-      else if (mode === '16x9') { moviEl.setAttribute('objectfit', 'fill'); moviEl.classList.add('aspect-16x9'); }
-      else if (mode === '4x3') { moviEl.setAttribute('objectfit', 'fill'); moviEl.classList.add('aspect-4x3'); }
-      else moviEl.setAttribute('objectfit', 'contain');
-      return;
-    }
-    movieEl.classList.remove('aspect-fill', 'aspect-16x9', 'aspect-4x3');
-    if (mode === 'fill') movieEl.classList.add('aspect-fill');
-    else if (mode === '16x9') movieEl.classList.add('aspect-16x9');
-    else if (mode === '4x3') movieEl.classList.add('aspect-4x3');
+    if (!moviEl) return;
+    moviEl.classList.remove('aspect-16x9', 'aspect-4x3');
+    if (mode === 'fill') moviEl.setAttribute('objectfit', 'cover');
+    else if (mode === '16x9') { moviEl.setAttribute('objectfit', 'fill'); moviEl.classList.add('aspect-16x9'); }
+    else if (mode === '4x3') { moviEl.setAttribute('objectfit', 'fill'); moviEl.classList.add('aspect-4x3'); }
+    else moviEl.setAttribute('objectfit', 'contain');
   },
   setSubSize: function(sz) {
-    if (useWasm()) {
-      const mult = (sz === 'sm') ? '0.85' : (sz === 'lg' ? '1.3' : '1');
-      moviEl.setAttribute('subtitlesize', mult);
-      try { moviEl.subtitleSize = Number(mult); } catch (_) {}
-      return;
-    }
-    movieEl.classList.remove('sub-sm', 'sub-md', 'sub-lg');
-    movieEl.classList.add('sub-' + sz);
+    if (!moviEl) return;
+    const mult = (sz === 'sm') ? '0.85' : (sz === 'lg' ? '1.3' : '1');
+    moviEl.setAttribute('subtitlesize', mult);
+    try { moviEl.subtitleSize = Number(mult); } catch (_) {}
   },
   setVisible: function(show) {
-    if (useWasm()) { moviEl.classList.toggle('show', !!show); return; }
-    movieEl.classList.toggle('show', !!show);
+    if (!moviEl) return;
+    moviEl.classList.toggle('show', !!show);
   }
 };
 
-// [WASM-ENGINE:START]
-function updateEngineUI() {
-  const sel = document.getElementById('engineSel');
-  if (sel) sel.value = activePlayerEngine;
+function updateWasmMenuBtnUI() {
   const mb = document.getElementById('wasmMenuBtn');
   if (mb) {
-    mb.style.display = (activePlayerEngine === 'wasm') ? 'inline-flex' : 'none';
+    mb.textContent = moviNativeMenuOn ? 'Hide Menu' : 'Show Menu';
     mb.classList.toggle('accent', moviNativeMenuOn);
   }
 }
@@ -3184,19 +2728,31 @@ function applyWasmSubDelay(sec) {
   } catch (_) {}
 }
 
+function resetTransportUI() {
+  const playBtn = document.getElementById('playPauseBtn');
+  if (playBtn) playBtn.textContent = 'Play';
+  const curLbl = document.getElementById('curTimeLbl');
+  if (curLbl) curLbl.textContent = '0:00:00';
+  const durLbl = document.getElementById('durTimeLbl');
+  if (durLbl) durLbl.textContent = '0:00:00';
+  const slider = document.getElementById('scrubSlider');
+  if (slider) { slider.max = '100'; slider.value = '0'; }
+}
+
 function resetWasmPlayerSource() {
   beginWasmSwitchGuard();
   moviHasSource = false;
-  moviLoadedReady = false;
   moviDurationCache = 0;
   moviActiveAudioId = '';
   moviActiveSubId = '';
-  moviPendingSeekSec = null;
-  moviPendingPlay = false;
-  if (!moviEl) return;
-  try { moviEl.pause(); } catch (_) {}
-  try { moviEl.removeAttribute('src'); moviEl.src = ''; } catch (_) {}
-  moviEl.classList.remove('show');
+  resetTransportUI();
+  if (moviEl) {
+    try { moviEl.pause(); } catch (_) {}
+    try { moviEl.removeAttribute('src'); moviEl.src = ''; } catch (_) {}
+    moviEl.classList.remove('show');
+  }
+  const card = document.getElementById('stageCard');
+  if (card && !remoteOnStage) card.classList.remove('hidden');
 }
 
 function ensureMoviLoaded() {
@@ -3234,27 +2790,13 @@ function ensureMoviLoaded() {
   return moviLoadPromise;
 }
 
-function fallbackToLegacyEngine(reason, resumeAt, wasPlaying) {
-  resetWasmPlayerSource();
-  activePlayerEngine = 'legacy';
-  savePref('closeby_player_engine', 'legacy');
-  updateEngineUI();
-  chatNotice('⚠️ Switched back to Legacy player: ' + reason);
-  if (lastPickedMovieFile) {
-    loadMovieBlob(lastPickedMovieFile, lastPickedMovieName);
-    if (resumeAt > 0.5) {
-      movieEl.addEventListener('loadedmetadata', function onBack() {
-        movieEl.removeEventListener('loadedmetadata', onBack);
-        playerAdapter.seek(resumeAt);
-        if (wasPlaying) playerAdapter.play();
-      });
-    } else if (wasPlaying) {
-      playerAdapter.play();
-    }
-  } else {
-    refreshAudioTrackDropdown();
-    refreshSubTrackDropdown();
-  }
+function flushPendingWasmSubs() {
+  if (!moviEl || !moviHasSource || pendingWasmSubs.length === 0) return;
+  const queued = pendingWasmSubs.slice();
+  pendingWasmSubs = [];
+  queued.forEach(function(item) {
+    addExternalSubToWasm(item.rawText, item.vttText, item.label);
+  });
 }
 
 function ensureMoviEl() {
@@ -3272,21 +2814,14 @@ function ensureMoviEl() {
   if (moviNativeMenuOn) el.setAttribute('controls', '');
 
   function syncWasmMetaUI() {
-    if (activePlayerEngine !== 'wasm' || moviSwitching || !moviHasSource) return;
+    if (moviSwitching || !moviHasSource) return;
     const d = Number(el.duration || moviDurationCache || 0);
     if (d > 0) {
       moviDurationCache = d;
       document.getElementById('durTimeLbl').textContent = fmtSecJS(d);
       document.getElementById('scrubSlider').max = String(Math.floor(d));
     }
-    if (moviPendingSeekSec !== null && d > 0) {
-      const t = moviPendingSeekSec;
-      const wp = moviPendingPlay;
-      moviPendingSeekSec = null;
-      moviPendingPlay = false;
-      try { el.currentTime = Math.max(0, Math.min(d, t)); } catch (_) {}
-      if (wp) playerAdapter.play();
-    }
+    flushPendingWasmSubs();
     refreshAudioTrackDropdown();
     refreshSubTrackDropdown();
     updateMatchHealth();
@@ -3294,18 +2829,10 @@ function ensureMoviEl() {
     updateCinemaPlayingClass();
   }
 
-  el.addEventListener('loadedmetadata', function() {
-    if (moviSwitching || !moviHasSource) return;
-    moviLoadedReady = true;
-    syncWasmMetaUI();
-  });
-  el.addEventListener('loadeddata', function() {
-    if (moviSwitching || !moviHasSource) return;
-    moviLoadedReady = true;
-    syncWasmMetaUI();
-  });
+  el.addEventListener('loadedmetadata', syncWasmMetaUI);
+  el.addEventListener('loadeddata', syncWasmMetaUI);
   el.addEventListener('durationchange', function(e) {
-    if (activePlayerEngine !== 'wasm' || moviSwitching || !moviHasSource) return;
+    if (moviSwitching || !moviHasSource) return;
     const d = Number((e && e.detail) || el.duration || 0);
     if (d > 0) {
       moviDurationCache = d;
@@ -3314,7 +2841,7 @@ function ensureMoviEl() {
     }
   });
   el.addEventListener('timeupdate', function(e) {
-    if (activePlayerEngine !== 'wasm' || moviSwitching || !moviHasSource) return;
+    if (moviSwitching || !moviHasSource) return;
     const dur = Number(el.duration || moviDurationCache || 0);
     if (!dur) return;
     const cur = (e && typeof e.detail === 'number' && isFinite(e.detail)) ? e.detail : Number(el.currentTime || 0);
@@ -3322,7 +2849,7 @@ function ensureMoviEl() {
     if (!scrubArmed) document.getElementById('scrubSlider').value = String(Math.floor(cur));
   });
   el.addEventListener('play', function() {
-    if (activePlayerEngine !== 'wasm' || moviSwitching || !moviHasSource) return;
+    if (moviSwitching || !moviHasSource) return;
     document.getElementById('playPauseBtn').textContent = 'Pause';
     updateCinemaPlayingClass();
     revealTimelineTemporarily(false);
@@ -3330,30 +2857,30 @@ function ensureMoviEl() {
     sendEncryptedEvent({ type: 'play', time: Math.max(0, playerAdapter.getTime() - syncOffsetSec) });
   });
   el.addEventListener('playing', function() {
-    if (activePlayerEngine !== 'wasm' || moviSwitching || !moviHasSource) return;
+    if (moviSwitching || !moviHasSource) return;
     document.getElementById('playPauseBtn').textContent = 'Pause';
     updateCinemaPlayingClass();
   });
   el.addEventListener('pause', function() {
-    if (activePlayerEngine !== 'wasm' || moviSwitching || !moviHasSource) return;
+    if (moviSwitching || !moviHasSource) return;
     document.getElementById('playPauseBtn').textContent = 'Play';
     updateCinemaPlayingClass();
     if (Date.now() < localIgnoreUntil) return;
     sendEncryptedEvent({ type: 'pause', time: Math.max(0, playerAdapter.getTime() - syncOffsetSec) });
   });
   el.addEventListener('ended', function() {
-    if (activePlayerEngine !== 'wasm' || moviSwitching || !moviHasSource) return;
+    if (moviSwitching || !moviHasSource) return;
     document.getElementById('playPauseBtn').textContent = 'Play';
     updateCinemaPlayingClass();
   });
   el.addEventListener('seeked', function() {
-    if (activePlayerEngine !== 'wasm' || moviSwitching || !moviHasSource) return;
+    if (moviSwitching || !moviHasSource) return;
     if (Date.now() < localIgnoreUntil) return;
     sendEncryptedEvent({ type: 'seek', time: Math.max(0, playerAdapter.getTime() - syncOffsetSec) });
   });
   ['audiotrackchange', 'subtitletrackchange', 'trackschange'].forEach(function(evName) {
     el.addEventListener(evName, function() {
-      if (activePlayerEngine !== 'wasm' || moviSwitching || !moviHasSource) return;
+      if (moviSwitching || !moviHasSource) return;
       refreshAudioTrackDropdown();
       refreshSubTrackDropdown();
     });
@@ -3362,17 +2889,15 @@ function ensureMoviEl() {
     chatNotice('⚠️ Browser released the local movie handle after backgrounding. Tap Open to re-select the file.');
   });
   el.addEventListener('error', function(e) {
-    if (moviSwitching || activePlayerEngine !== 'wasm' || !moviHasSource) return;
-    const msg = (e && e.detail && e.detail.message) ? e.detail.message : 'WASM playback error';
-    if (!moviLoadedReady) fallbackToLegacyEngine(msg, 0, false);
-    else chatNotice('⚠️ WASM player error: ' + msg);
+    if (moviSwitching || !moviHasSource) return;
+    const msg = (e && e.detail && e.detail.message) ? e.detail.message : 'Playback error';
+    chatNotice('⚠️ Player error: ' + msg);
   });
   el.addEventListener('errordisplay', function(e) {
-    if (moviSwitching || activePlayerEngine !== 'wasm' || !moviHasSource) return;
+    if (moviSwitching || !moviHasSource) return;
     const d = (e && e.detail) || {};
     if (d.canTrySoftware) return;
-    if (!moviLoadedReady) fallbackToLegacyEngine(d.title || d.message || 'Unsupported format', 0, false);
-    else if (d.message) chatNotice('⚠️ ' + d.message);
+    if (d.message || d.title) chatNotice('⚠️ ' + (d.message || d.title));
   });
 
   vp.insertBefore(el, shareV);
@@ -3384,7 +2909,9 @@ function getWasmCore() {
   return (moviEl && moviEl.player) ? moviEl.player : null;
 }
 
-function refreshWasmAudioDropdown(sel) {
+function refreshAudioTrackDropdown() {
+  const sel = document.getElementById('audioTrackSel');
+  if (!sel) return;
   sel.textContent = '';
   const core = getWasmCore();
   let tracks = [];
@@ -3433,7 +2960,7 @@ function refreshWasmAudioDropdown(sel) {
   if (pick) { moviActiveAudioId = pick; sel.value = pick; }
 }
 
-function onWasmAudioTrackChange(val) {
+function onAudioTrackChange(val) {
   if (!moviEl || !val) { refreshAudioTrackDropdown(); return; }
   const core = getWasmCore();
   let label = val;
@@ -3453,7 +2980,9 @@ function onWasmAudioTrackChange(val) {
   setTimeout(refreshAudioTrackDropdown, 80);
 }
 
-function refreshWasmSubDropdown(sel) {
+function refreshSubTrackDropdown() {
+  const sel = document.getElementById('subTrackSel');
+  if (!sel) return;
   sel.textContent = '';
   const core = getWasmCore();
   let tracks = [];
@@ -3506,7 +3035,7 @@ function refreshWasmSubDropdown(sel) {
   if (pick) sel.value = pick;
 }
 
-function onWasmSubTrackChange(val) {
+function onSubTrackChange(val) {
   if (!moviEl) return;
   const core = getWasmCore();
   if (!val || val === '-1') {
@@ -3532,14 +3061,18 @@ function onWasmSubTrackChange(val) {
 
 function addExternalSubToWasm(rawText, vttText, label) {
   if (!moviEl || !moviHasSource) {
-    chatNotice('💬 Saved subtitle "' + label + '". Open a movie first or switch to Legacy to view.');
+    const idx = pendingWasmSubs.findIndex(item => item.label === label);
+    const entry = { rawText: rawText, vttText: vttText, label: label };
+    if (idx >= 0) pendingWasmSubs[idx] = entry;
+    else pendingWasmSubs.push(entry);
+    chatNotice('💬 Queued subtitle "' + label + '" — it will attach as soon as you open a movie.');
     return;
   }
   const fn = (typeof moviEl.addSubtitleFile === 'function')
     ? moviEl.addSubtitleFile.bind(moviEl)
     : (moviEl.player && typeof moviEl.player.addSubtitleFile === 'function' ? moviEl.player.addSubtitleFile.bind(moviEl.player) : null);
   if (!fn) {
-    chatNotice('⚠️ External subtitle loader unavailable in this player build. Switch to Legacy to load "' + label + '".');
+    chatNotice('⚠️ External subtitle loader unavailable for "' + label + '".');
     return;
   }
   const ext = label.includes('.') ? label.slice(label.lastIndexOf('.')).toLowerCase() : '.srt';
@@ -3550,10 +3083,26 @@ function addExternalSubToWasm(rawText, vttText, label) {
   const file = new File([payload], outName, { type: mime });
   Promise.resolve(fn(file)).then(function() {
     setTimeout(refreshSubTrackDropdown, 150);
-    chatNotice('💬 Loaded subtitle into WASM player: ' + label);
+    chatNotice('💬 Loaded subtitle: ' + label + (subDelaySec ? (' (delay ' + subDelaySec.toFixed(2) + 's)') : ''));
   }).catch(function(err) {
-    chatNotice('⚠️ Could not add subtitle to WASM player: ' + ((err && err.message) || err));
+    chatNotice('⚠️ Could not add subtitle "' + label + '": ' + ((err && err.message) || err));
   });
+}
+
+function loadSubtitleText(rawText, name) {
+  const label = name || 'Subtitles';
+  const ext = label.includes('.') ? label.slice(label.lastIndexOf('.')).toLowerCase() : '';
+  const cleanText = String(rawText || '').trim();
+  if (ext === '.sub' && /^\{\d+\}\{\d+\}/.test(cleanText)) {
+    chatNotice('⚠️ MicroDVD .sub format needs frame-rate conversion. Please convert to .srt, .vtt, or .ass first.');
+    return;
+  }
+  const vtt = srtToVtt(rawText);
+  if (!/-->/.test(vtt)) {
+    chatNotice('⚠️ Could not find valid subtitle timestamps in "' + label + '". Supported: .srt, .vtt, .ass, .ssa.');
+    return;
+  }
+  addExternalSubToWasm(rawText, vtt, label);
 }
 
 function toggleWasmNativeMenu() {
@@ -3562,36 +3111,28 @@ function toggleWasmNativeMenu() {
     if (moviNativeMenuOn) moviEl.setAttribute('controls', '');
     else moviEl.removeAttribute('controls');
   }
-  updateEngineUI();
-  chatNotice(moviNativeMenuOn ? '🎛️ Built-in WASM menu shown (right-click video or use bottom bar).' : '🎛️ Built-in WASM menu hidden.');
+  updateWasmMenuBtnUI();
+  chatNotice(moviNativeMenuOn ? '🎛️ Built-in player menu shown (right-click video or use bottom bar).' : '🎛️ Built-in player menu hidden.');
 }
 
-async function loadMovieInWasm(blobOrFile, name, resumeAt, wasPlaying) {
+async function loadMovieBlob(blobOrFile, name) {
   localMovieName = name || 'Local Video';
-  clearAltAudio();
-  movieEl.pause();
-  movieEl.classList.remove('show');
-  if (localMovieUrl) { try { URL.revokeObjectURL(localMovieUrl); } catch (_) {} localMovieUrl = ''; }
-  try { movieEl.removeAttribute('src'); movieEl.load(); } catch (_) {}
-
-  chatNotice('⏳ Loading WASM player engine...');
+  chatNotice('⏳ Loading video engine...');
   try {
     await ensureMoviLoaded();
   } catch (err) {
-    fallbackToLegacyEngine((err && err.message) || 'Failed to load WASM', 0, false);
+    resetWasmPlayerSource();
+    chatNotice('⚠️ Could not load video engine (' + ((err && err.message) || 'network error') + '). Check your connection and reload, or use desktop closeby.exe.');
     return;
   }
   const el = ensureMoviEl();
   beginWasmSwitchGuard();
+  resetTransportUI();
   moviHasSource = true;
-  moviLoadedReady = false;
   moviDurationCache = 0;
   moviActiveAudioId = '';
   moviActiveSubId = '';
-  moviPendingSeekSec = (typeof resumeAt === 'number' && resumeAt > 0.5) ? resumeAt : null;
-  moviPendingPlay = !!wasPlaying;
   setSubDelayVal(0);
-  setAudioDelayVal(0);
   disarmScrubSlider();
   playerAdapter.setVolume(userMovieVolPct / 100);
   playerAdapter.setRate(document.getElementById('speedSel') ? document.getElementById('speedSel').value : 1);
@@ -3609,54 +3150,8 @@ async function loadMovieInWasm(blobOrFile, name, resumeAt, wasPlaying) {
   refreshAudioTrackDropdown();
   refreshSubTrackDropdown();
   updateCinemaPlayingClass();
-  chatNotice('🎬 Loaded ' + localMovieName + ' in WASM player (local, zero upload).');
+  chatNotice('🎬 Loaded ' + localMovieName + ' locally (zero upload).');
 }
-
-function onPlayerEngineChange(val) {
-  const next = (val === 'wasm') ? 'wasm' : 'legacy';
-  if (next === activePlayerEngine) { updateEngineUI(); return; }
-  const hadMovie = !!lastPickedMovieFile && playerAdapter.hasSource();
-  const resumeAt = hadMovie ? playerAdapter.getTime() : 0;
-  const wasPlaying = hadMovie ? !playerAdapter.isPaused() : false;
-  if (hadMovie) playerAdapter.pause();
-
-  activePlayerEngine = next;
-  savePref('closeby_player_engine', next);
-  updateEngineUI();
-
-  if (next === 'wasm') {
-    if (hadMovie) {
-      loadMovieInWasm(lastPickedMovieFile, lastPickedMovieName, resumeAt, wasPlaying);
-    } else {
-      ensureMoviLoaded().then(function() {
-        chatNotice('✅ WASM player engine ready. Open any MKV/MP4 to see inbuilt audio & subtitles.');
-      }).catch(function(err) {
-        fallbackToLegacyEngine((err && err.message) || 'Failed to load WASM', 0, false);
-      });
-      refreshAudioTrackDropdown();
-      refreshSubTrackDropdown();
-    }
-  } else {
-    resetWasmPlayerSource();
-    if (hadMovie) {
-      loadMovieBlob(lastPickedMovieFile, lastPickedMovieName);
-      if (resumeAt > 0.5) {
-        movieEl.addEventListener('loadedmetadata', function onBack() {
-          movieEl.removeEventListener('loadedmetadata', onBack);
-          playerAdapter.seek(resumeAt);
-          if (wasPlaying) playerAdapter.play();
-        });
-      } else if (wasPlaying) {
-        playerAdapter.play();
-      }
-    } else {
-      refreshAudioTrackDropdown();
-      refreshSubTrackDropdown();
-    }
-    chatNotice('↩️ Switched to Legacy (<video>) player.');
-  }
-}
-// [WASM-ENGINE:END]
 
 function toggleLocalPlayPause() {
   if (!playerAdapter.hasSource()) { triggerMovieFilePick(); return; }
@@ -7786,7 +7281,7 @@ document.addEventListener('pointerdown', function() {
   applyChimesUI();
   applySpeakerGateUI();
   setSubSize(subSizePref);
-  updateEngineUI();
+  updateWasmMenuBtnUI();
   applyPartnerAudioVolume();
   refreshAudioTrackDropdown();
   refreshSubTrackDropdown();

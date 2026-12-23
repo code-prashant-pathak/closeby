@@ -264,15 +264,57 @@
   }
   .zoom-badge.show { display: inline-flex; align-items: center; gap: 5px; }
 
-  /* Player Controls Bar */
+  /* Player Controls Bar + Hover-Only Timeline + 2-Click Seek Guard */
+  .timeline-hover-zone {
+    position: absolute; left: 0; right: 0; bottom: 0; height: 46px; z-index: 16;
+    pointer-events: auto; background: transparent;
+  }
+  .cinema-pane.playing-movie .timeline-hover-zone { display: block; }
+  .cinema-pane:not(.playing-movie) .timeline-hover-zone { display: none; }
   .player-bar {
     flex: 0 0 auto; width: 100%; background: var(--bg-surface); border-top: 1px solid var(--border);
     padding: 6px 10px 7px; display: flex; flex-direction: column; gap: 5px; position: relative;
   }
-  .scrub-row { display: flex; align-items: center; gap: 8px; width: 100%; }
+  .scrub-row {
+    display: flex; align-items: center; gap: 8px; width: 100%;
+    max-height: 36px; opacity: 1; overflow: visible;
+    transition: max-height 0.22s ease, opacity 0.2s ease, margin 0.22s ease;
+  }
+  .cinema-pane.playing-movie:not(.timeline-revealed) .scrub-row {
+    max-height: 0; opacity: 0; overflow: hidden; pointer-events: none; margin-bottom: -5px;
+  }
+  .scrub-track-wrap {
+    position: relative; flex: 1; display: flex; align-items: center; min-width: 80px; height: 22px;
+  }
+  .scrub-shield {
+    position: absolute; inset: 0; z-index: 5; cursor: pointer; border-radius: 6px;
+    background: transparent;
+  }
+  .scrub-track-wrap.armed .scrub-shield { display: none; }
+  .scrub-track-wrap.armed .scrub-slider {
+    outline: 2px solid var(--pink); outline-offset: 2px; border-radius: 4px;
+  }
+  .scrub-arm-hint {
+    display: none; position: absolute; left: 50%; bottom: 26px; transform: translateX(-50%);
+    background: rgba(15,17,23,0.92); border: 1px solid rgba(236,72,153,0.65); color: #fbcfe8;
+    font-size: 10px; font-weight: 800; padding: 3px 8px; border-radius: 999px; white-space: nowrap;
+    pointer-events: none; z-index: 26;
+  }
+  .scrub-track-wrap.armed .scrub-arm-hint { display: inline-block; }
   .time-lbl { font-family: ui-monospace, Consolas, monospace; font-size: 10.5px; font-weight: 700; color: var(--text-muted); min-width: 46px; }
   .time-lbl.right { text-align: right; }
-  .scrub-slider { flex: 1; accent-color: var(--pink); height: 6px; cursor: pointer; }
+  .scrub-slider { width: 100%; flex: 1; accent-color: var(--pink); height: 6px; cursor: pointer; }
+  .track-select {
+    max-width: 118px; padding: 5px 6px; border-radius: 8px;
+    border: 1px solid var(--border); background: var(--bg-elevated);
+    color: var(--text); font-size: 10px; font-weight: 700; outline: none;
+  }
+  .stage-video.aspect-fill { object-fit: cover; }
+  .stage-video.aspect-16x9 { object-fit: fill; aspect-ratio: 16 / 9; max-height: 100%; max-width: 100%; }
+  .stage-video.aspect-4x3  { object-fit: fill; aspect-ratio: 4 / 3; max-height: 100%; max-width: 100%; }
+  .stage-video.sub-sm::cue { font-size: 82%; }
+  .stage-video.sub-md::cue { font-size: 100%; }
+  .stage-video.sub-lg::cue { font-size: 128%; }
   .controls-row { display: flex; align-items: center; justify-content: space-between; gap: 5px; flex-wrap: wrap; }
   .ctrl-group { display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
   .p-btn {
@@ -813,7 +855,7 @@
     <main class="main-stage-pane">
       <section class="cinema-pane">
         <div class="stage-viewport" id="stageViewport">
-          <video class="stage-video" id="localMovieVideo" playsinline webkit-playsinline controls></video>
+          <video class="stage-video sub-md" id="localMovieVideo" playsinline webkit-playsinline></video>
           <video class="stage-video" id="stageShareVideo" autoplay playsinline webkit-playsinline muted></video>
           <canvas class="laser-canvas" id="laserCanvas"></canvas>
           <button class="zoom-badge" id="zoomResetBtn" type="button" onclick="resetStageZoom()">1.0× Reset</button>
@@ -827,9 +869,10 @@
             </div>
           </div>
           <div class="stage-reactions" id="stageReactions"></div>
+          <div class="timeline-hover-zone" id="timelineHoverZone" title="Move cursor here to show timeline"></div>
         </div>
 
-        <div class="player-bar">
+        <div class="player-bar" id="playerBar">
           <div class="sync-popover" id="syncPopover">
             <div class="set-head">
               <span>🎛️ Cut Sync Offset &amp; Break</span>
@@ -844,6 +887,51 @@
                 <button class="p-btn" type="button" onclick="setSyncOffsetVal(0)">0</button>
               </div>
             </div>
+            <div class="pop-row" title="Shift loaded subtitle timing without editing the file">
+              <span>Subtitle Delay</span>
+              <div class="nudge-group">
+                <button class="p-btn" type="button" onclick="nudgeSubDelay(-0.25)">-250ms</button>
+                <span class="nudge-val" id="subDelayLbl">0.00s</span>
+                <button class="p-btn" type="button" onclick="nudgeSubDelay(0.25)">+250ms</button>
+                <button class="p-btn" type="button" onclick="setSubDelayVal(0)">0</button>
+              </div>
+            </div>
+            <div class="pop-row" title="Shift external +Audio language file relative to video">
+              <span>Audio Delay</span>
+              <div class="nudge-group">
+                <button class="p-btn" type="button" onclick="nudgeAudioDelay(-0.05)">-50ms</button>
+                <span class="nudge-val" id="audioDelayLbl">0.00s</span>
+                <button class="p-btn" type="button" onclick="nudgeAudioDelay(0.05)">+50ms</button>
+                <button class="p-btn" type="button" onclick="setAudioDelayVal(0)">0</button>
+              </div>
+            </div>
+            <div class="pop-row">
+              <span>Speed / Aspect</span>
+              <div class="nudge-group">
+                <select class="track-select" id="speedSel" onchange="onPlaybackSpeedChange(this.value)">
+                  <option value="0.5">0.5×</option>
+                  <option value="0.75">0.75×</option>
+                  <option value="1" selected>1.0×</option>
+                  <option value="1.25">1.25×</option>
+                  <option value="1.5">1.5×</option>
+                  <option value="2">2.0×</option>
+                </select>
+                <select class="track-select" id="aspectSel" onchange="onAspectChange(this.value)">
+                  <option value="fit" selected>Fit</option>
+                  <option value="fill">Fill</option>
+                  <option value="16x9">16:9</option>
+                  <option value="4x3">4:3</option>
+                </select>
+              </div>
+            </div>
+            <div class="pop-row">
+              <span>Subtitle Size</span>
+              <div class="nudge-group">
+                <button class="p-btn" id="subSzSm" type="button" onclick="setSubSize('sm')">S</button>
+                <button class="p-btn accent" id="subSzMd" type="button" onclick="setSubSize('md')">M</button>
+                <button class="p-btn" id="subSzLg" type="button" onclick="setSubSize('lg')">L</button>
+              </div>
+            </div>
             <div class="pop-row">
               <span>☕ Synced Break</span>
               <div class="nudge-group">
@@ -854,20 +942,26 @@
             </div>
           </div>
 
-          <div class="scrub-row">
+          <div class="scrub-row" id="scrubRow">
             <span class="time-lbl" id="curTimeLbl">0:00:00</span>
-            <input class="scrub-slider" id="scrubSlider" type="range" min="0" max="100" value="0" step="1">
+            <div class="scrub-track-wrap" id="scrubWrap">
+              <span class="scrub-arm-hint" id="scrubArmHint">Click again to seek</span>
+              <input class="scrub-slider" id="scrubSlider" type="range" min="0" max="100" value="0" step="1">
+              <div class="scrub-shield" id="scrubShield" title="Click twice to change video time"></div>
+            </div>
             <span class="time-lbl right" id="durTimeLbl">0:00:00</span>
           </div>
           <div class="controls-row">
             <div class="ctrl-group">
               <button class="p-btn primary" id="playPauseBtn" type="button" onclick="toggleLocalPlayPause()">Play</button>
-              <button class="p-btn" type="button" onclick="seekRelative(-10)">-10s</button>
-              <button class="p-btn" type="button" onclick="seekRelative(10)">+10s</button>
+              <button class="p-btn" type="button" onclick="seekRelative(-10)" title="Back 10 seconds">-10s</button>
+              <button class="p-btn" type="button" onclick="seekRelative(10)" title="Forward 10 seconds">+10s</button>
+              <button class="p-btn" type="button" onclick="seekRelative(60)" title="Forward 1 minute">+1 min</button>
+              <button class="p-btn" type="button" onclick="seekRelative(600)" title="Forward 10 minutes">+10 min</button>
               <button class="p-btn" type="button" onclick="syncNow()">Sync</button>
               <button class="p-btn" id="syncToolsBtn" type="button" onclick="toggleSyncPopover()">🎛️ Tune</button>
               <button class="p-btn" type="button" onclick="triggerMovieFilePick()">Open</button>
-              <button class="p-btn" type="button" onclick="triggerSubFilePick()" title="Load .srt or .vtt subtitle (auto-converts .srt for Safari!)">+SRT</button>
+              <button class="p-btn" type="button" onclick="triggerSubFilePick()" title="Load .srt, .vtt, .ass, or .ssa subtitle file">+SRT</button>
             </div>
             <div class="stage-react-strip">
               <button class="s-react-btn" type="button" onclick="sendReaction('💖')">💖</button>
@@ -882,6 +976,14 @@
                 <span>Vol</span>
                 <input class="vol-slider" id="movieVolSlider" type="range" min="0" max="100" value="100" oninput="onMovieVolumeInput(this.value)">
               </div>
+              <select class="track-select" id="audioTrackSel" onchange="onAudioTrackChange(this.value)" title="Switch embedded audio track (Safari native; Chrome/Edge/Firefox behind flag) or external +Audio file">
+                <option value="">Audio</option>
+              </select>
+              <button class="p-btn" type="button" onclick="triggerAltAudioPick()" title="Load external language audio file (.mp3, .m4a, .aac, .ogg, .opus, .wav, .flac)">+Audio</button>
+              <select class="track-select" id="subTrackSel" onchange="onSubTrackChange(this.value)" title="Switch subtitle track or turn subtitles off">
+                <option value="">Subs</option>
+                <option value="-1">Subs: Off</option>
+              </select>
               <button class="p-btn" id="laserBtn" type="button" onclick="toggleLaserMode()" title="Shine glowing laser pointer over shared screen">✨ Laser</button>
               <button class="p-btn accent" type="button" onclick="toggleRateModal(true)">⭐ Rate</button>
               <button class="p-btn" type="button" onclick="toggleStageFullscreen()">Full</button>
@@ -943,7 +1045,7 @@
           <button class="m-btn" id="settingsGearBtn" type="button" onclick="toggleSettingsPopover()">⚙️</button>
         </div>
         <div class="media-row-2">
-          <button class="m-chip on" id="antiEchoBtn" type="button" onclick="toggleAntiEcho()">Anti-Echo: ON</button>
+          <button class="m-chip" id="antiEchoBtn" type="button" onclick="toggleAntiEcho()" title="Optional gentle speaker-mode attenuation (OFF by default for clear full-duplex voice)">Speaker Gate: OFF</button>
           <button class="m-chip" id="fitModeBtn" type="button" onclick="toggleTileFit()">Frame: Fit</button>
           <button class="m-chip" id="spotlightBtn" type="button" onclick="toggleSpotlight()">⤢ Spotlight</button>
         </div>
@@ -970,9 +1072,12 @@
         <div class="set-field"><span>Microphone</span><select class="cam-select" id="micDeviceSel" onchange="onDeviceSelectionChange()"><option value="">Default Mic</option></select></div>
         <div class="set-field"><span>Speaker Output</span><select class="cam-select" id="spkDeviceSel" onchange="onSpeakerDeviceChange(this.value)"><option value="">Default Speaker</option></select></div>
         <div class="set-field">
-          <div class="pop-row"><span>Anti-Echo Voice Gate</span><span id="gateThreshLbl">17</span></div>
+          <div class="pop-row"><span>Mic Test &amp; Speaker Gate</span><span id="gateThreshLbl">12</span></div>
           <div class="mic-meter-track"><div class="mic-meter-fill" id="micMeterFill"></div><div class="mic-gate-marker" id="micGateMarker"></div></div>
-          <input class="scrub-slider" id="gateThreshSlider" type="range" min="5" max="60" value="17" oninput="onGateThreshInput(this.value)">
+          <div class="pop-row">
+            <input class="scrub-slider" id="gateThreshSlider" type="range" min="5" max="60" value="12" oninput="onGateThreshInput(this.value)">
+            <button class="m-btn" id="micTestBtn" type="button" onclick="toggleMicTest()">Test Mic</button>
+          </div>
         </div>
         <div class="set-toggles">
           <button class="m-chip" id="lowLightBtn" type="button" onclick="toggleLowLightBoost()">🌙 Low-Light: OFF</button>
@@ -1187,7 +1292,7 @@
       <h2>CloseBy v1.0.8 Universal Help</h2>
       <button class="modal-close" type="button" onclick="toggleHelp(false)">✕</button>
     </div>
-    <p style="font-size:12px;line-height:1.5"><strong>🎬 Movies &amp; Subtitles:</strong> Open local videos (<code>.mp4</code>/<code>.mov</code> on iPhone/iPad, or any format in desktop VLC) and load <code>.srt</code> subtitles directly (auto-converted to WebVTT on Safari).</p>
+    <p style="font-size:12px;line-height:1.5"><strong>🎬 Movies, Subtitles &amp; Timeline:</strong> Open local videos, load <code>.srt</code>/<code>.vtt</code>/<code>.ass</code>/<code>.ssa</code> subtitles (<strong>+SRT</strong>, switch via <strong>Subs</strong>, adjust delay/size/speed/aspect in <strong>🎛️ Tune</strong>), and switch audio via <strong>Audio</strong> or <strong>+Audio</strong>. While playing, the timeline hides until you hover the bottom edge, and requires <strong>two clicks</strong> to seek so reactions never jump the movie.</p>
     <p style="font-size:12px;line-height:1.5"><strong>🖥️ Share &amp; Laser:</strong> Share OS screen (Windows/Desktop/iPadOS 27+/Android), stream a clip/photo-slide (iPhone Safari), or point your rear camera. Tap <strong>📺</strong> to expand onto the big stage and <strong>✨ Laser</strong> to point together!</p>
     <p style="font-size:12px;line-height:1.5"><strong>📦 Send File &amp; Vault:</strong> Send movies or <code>.srt</code> files directly P2P into your partner's <strong>📁 Saved Vault</strong> for the next session with resume support.</p>
     <p style="font-size:12px;line-height:1.5"><strong>🔒 Security:</strong> 16-char keys, AES-256-GCM E2EE, multi-SID anti-replay, 3-emoji DTLS call check (tap the P2P badge), and zero-log <code>#room=</code> QR links.</p>
@@ -1196,12 +1301,14 @@
 </div>
 
 <!-- Hidden File Inputs & Media Helpers -->
-<input type="file" id="movieFileInput" accept="video/*" style="display:none">
+<input type="file" id="movieFileInput" accept="video/*,.mkv,.mp4,.mov,.m4v,.webm,.avi,.ts" style="display:none">
+<input type="file" id="altAudioFileInput" accept="audio/*,.mp3,.m4a,.aac,.ogg,.opus,.wav,.flac" style="display:none">
 <input type="file" id="subFileInput" accept=".srt,.vtt,.ass,.ssa,.sub,text/plain" style="display:none">
 <input type="file" id="chatPhotoInput" accept="image/*" style="display:none">
 <input type="file" id="clipSlideInput" accept="video/*,image/*" style="display:none">
 <input type="file" id="sendFileInput" accept=".mkv,.mp4,.mov,.m4v,.webm,.avi,.ts,.srt,.ass,.ssa,.vtt,.sub" style="display:none">
 <audio id="remoteAudio" autoplay></audio>
+<audio id="localAltAudio" preload="auto" style="display:none"></audio>
 <video id="clipShareSource" playsinline webkit-playsinline muted loop style="display:none"></video>
 <canvas id="clipShareCanvas" width="960" height="540" style="display:none"></canvas>
 <canvas id="liteCanvas" width="160" height="120" style="display:none"></canvas>
@@ -1273,7 +1380,7 @@ let tileSpotlight = false;
 let lowLightBoost = loadStr('closeby_low_light', '0') === '1';
 let chimesEnabled = loadStr('closeby_chimes', '1') !== '0';
 let roomTheme = loadStr('closeby_theme', 'midnight');
-let micGateThreshold = loadNum('closeby_gate_thresh', 17, 5, 60) / 1000.0;
+let micGateThreshold = loadNum('closeby_gate_thresh_v2', 12, 5, 60) / 1000.0;
 let userMovieVolPct = loadNum('closeby_vlc_vol', 100, 0, 100);
 let userPartnerVolPct = loadNum('closeby_partner_vol', 80, 0, 100);
 let partnerAudioMuted = loadStr('closeby_partner_muted', '0') === '1';
@@ -1287,6 +1394,18 @@ let remoteRequestedTxCap = '';
 let localMovieUrl = '';
 let localMovieName = '';
 let localSubUrl = '';
+let localSubTracks = [];
+let activeSubTrackId = '';
+let subDelaySec = 0;
+let audioDelaySec = 0;
+let subSizePref = loadStr('closeby_sub_size', 'md');
+let localAltAudioUrl = '';
+let localAltAudioName = '';
+let activeAudioChoice = '';
+let movieAudioListenersBound = false;
+let timelineHideTimer = null;
+let scrubArmed = false;
+let scrubArmTimer = null;
 let localIgnoreUntil = 0;
 let syncOffsetSec = 0;
 let breakEndEpoch = 0;
@@ -1325,7 +1444,22 @@ let remoteHasVideo = false;
 let remoteHasAudio = false;
 let camWanted = false;
 let micWanted = false;
-let antiEchoEnabled = true;
+let antiEchoEnabled = loadStr('closeby_speaker_gate', '0') === '1';
+let micTestStream = null;
+let micTestSource = null;
+let micTestAnalyser = null;
+let voiceRelayProc = null;
+let voiceRelaySrc = null;
+let voiceRelayZeroGain = null;
+let voiceRelaySampleBuf = [];
+let voiceRelayPhase = 0;
+let voiceRelayTxActive = false;
+let voiceRelayRxNextTime = 0;
+let voiceRelayRxTimeout = null;
+let voiceRelayRxActive = false;
+let prevAudioStats = { ts: 0, txBytes: 0, rxBytes: 0 };
+const VOICE_RELAY_SR = 8000;
+const VOICE_RELAY_CHUNK_SAMPLES = 2000;
 let mediaOpQueue = Promise.resolve();
 
 let audioCtx = null;
@@ -2139,6 +2273,9 @@ function handleDecryptedEvent(e) {
     case 'cam_frame':
       if (e.payload) onLiteCamFrame(e.payload);
       break;
+    case 'voice_pkt':
+      if (e.d) onRelayVoicePacket(e.sr || VOICE_RELAY_SR, e.d);
+      break;
     case 'chunk':
       if (e.payload) onRelayChunkPacket(e.payload);
       break;
@@ -2211,6 +2348,11 @@ function leaveRoom() {
   cancelActiveTransfer();
   releaseScreenWakeLock();
   roomKeyDisplay = ''; roomKeyNorm = ''; roomIdHex = ''; roomAesKey = null;
+  clearLocalMediaExtras();
+  setSubDelayVal(0);
+  setAudioDelayVal(0);
+  disarmScrubSlider();
+  updateCinemaPlayingClass();
   resetChat();
   resetAllArenaGames();
   show('sHome');
@@ -2324,39 +2466,474 @@ if (navigator.connection && navigator.connection.addEventListener) {
 
 function triggerMovieFilePick() { document.getElementById('movieFileInput').click(); }
 function triggerSubFilePick() { document.getElementById('subFileInput').click(); }
+function triggerAltAudioPick() { document.getElementById('altAudioFileInput').click(); }
 
-function srtToVtt(srtText) {
-  const clean = srtText.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
-  if (clean.trim().startsWith('WEBVTT')) return clean;
-  return 'WEBVTT\n\n' + clean.replace(/(\d{2}:\d{2}:\d{2}),(\d{3})/g, '1.2');
+function parseVttTime(ts) {
+  const m = String(ts || '').trim().match(/^(?:(\d{1,2}):)?(\d{2}):(\d{2})\.(\d{3})$/);
+  if (!m) return null;
+  return (Number(m[1] || 0) * 3600) + (Number(m[2]) * 60) + Number(m[3]) + (Number(m[4]) / 1000);
 }
+function fmtVttTime(sec) {
+  const msTotal = Math.max(0, Math.round(sec * 1000));
+  const h = Math.floor(msTotal / 3600000);
+  const m = Math.floor((msTotal % 3600000) / 60000);
+  const s = Math.floor((msTotal % 60000) / 1000);
+  const ms = msTotal % 1000;
+  return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(s).padStart(2, '0') + '.' + String(ms).padStart(3, '0');
+}
+function shiftVttTimestamps(vtt, offsetSec) {
+  if (!offsetSec) return vtt;
+  return vtt.replace(/((?:\d{1,2}:)?\d{2}:\d{2}\.\d{3})(\s*-->\s*)((?:\d{1,2}:)?\d{2}:\d{2}\.\d{3})/g, function(full, t1, sep, t2) {
+    const s1 = parseVttTime(t1);
+    const s2 = parseVttTime(t2);
+    if (s1 === null || s2 === null) return full;
+    const n1 = Math.max(0, s1 + offsetSec);
+    const n2 = Math.max(n1 + 0.05, s2 + offsetSec);
+    return fmtVttTime(n1) + sep + fmtVttTime(n2);
+  });
+}
+function parseAssTimeToVtt(ts) {
+  const m = String(ts || '').trim().match(/^(\d{1,2}):(\d{2}):(\d{2})\.(\d{1,3})$/);
+  if (!m) return '';
+  const hh = m[1].padStart(2, '0');
+  const frac = m[4].length === 1 ? (m[4] + '00') : (m[4].length === 2 ? (m[4] + '0') : m[4].slice(0, 3));
+  return hh + ':' + m[2] + ':' + m[3] + '.' + frac;
+}
+function assToVtt(raw) {
+  const lines = raw.split('\n');
+  let inEvents = false;
+  let startIdx = 1, endIdx = 2, textIdx = 9;
+  const cues = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i].trim();
+    if (/^\[events\]$/i.test(line)) { inEvents = true; continue; }
+    if (inEvents && /^\[.+\]$/.test(line)) { inEvents = false; continue; }
+    if (/^format:/i.test(line) && inEvents) {
+      const cols = line.slice(7).split(',').map(c => c.trim().toLowerCase());
+      const si = cols.indexOf('start'), ei = cols.indexOf('end'), ti = cols.indexOf('text');
+      if (si >= 0) startIdx = si;
+      if (ei >= 0) endIdx = ei;
+      if (ti >= 0) textIdx = ti;
+      continue;
+    }
+    if (/^dialogue:/i.test(line)) {
+      const parts = line.slice(9).trim().split(',');
+      if (parts.length <= Math.max(startIdx, endIdx, textIdx)) continue;
+      const tStart = parseAssTimeToVtt(parts[startIdx]);
+      const tEnd = parseAssTimeToVtt(parts[endIdx]);
+      if (!tStart || !tEnd) continue;
+      const txt = parts.slice(textIdx).join(',')
+        .replace(/\{[^}]*\}/g, '')
+        .replace(/\\[Nn]/g, '\n')
+        .replace(/\\h/g, ' ')
+        .trim();
+      if (!txt) continue;
+      cues.push(tStart + ' --> ' + tEnd + '\n' + txt);
+    }
+  }
+  return 'WEBVTT\n\n' + cues.join('\n\n');
+}
+function srtToVtt(srtText) {
+  const clean = String(srtText || '').replace(/^\uFEFF/, '').replace(/\r\n/g, '\n').replace(/\r/g, '\n');
+  if (clean.trim().startsWith('WEBVTT')) return clean;
+  if (/^\[script info\]/i.test(clean.trim()) || /^dialogue:/im.test(clean)) return assToVtt(clean);
+  const converted = clean.replace(/(\d{1,2}:\d{2}:\d{2})[,.](\d{3})/g, function(_, hms, ms) {
+    return (hms.indexOf(':') === 1 ? ('0' + hms) : hms) + '.' + ms;
+  });
+  return 'WEBVTT\n\n' + converted;
+}
+function guessSubLang(name) {
+  const m = String(name || '').toLowerCase().match(/(?:^|[._\s-])(en|eng|hi|hin|ja|jpn|ko|kor|es|spa|fr|fre|de|ger|ta|tam|te|tel|bn|ben|mr|mar|pt|por|it|ita|ru|rus|zh|chi|ar|ara)(?:[._\s-]|$)/);
+  if (!m) return 'en';
+  const map = { eng:'en', hin:'hi', jpn:'ja', kor:'ko', spa:'es', fre:'fr', ger:'de', tam:'ta', tel:'te', ben:'bn', mar:'mr', por:'pt', ita:'it', rus:'ru', chi:'zh', ara:'ar' };
+  return map[m[1]] || m[1];
+}
+function revokeSubTrackUrls() {
+  localSubTracks.forEach(function(item) {
+    if (item.url) { try { URL.revokeObjectURL(item.url); } catch (_) {} item.url = ''; }
+  });
+  if (localSubUrl) { try { URL.revokeObjectURL(localSubUrl); } catch (_) {} localSubUrl = ''; }
+}
+function clearAltAudio() {
+  const aa = document.getElementById('localAltAudio');
+  if (aa) { try { aa.pause(); aa.removeAttribute('src'); aa.load(); } catch (_) {} }
+  if (localAltAudioUrl) { try { URL.revokeObjectURL(localAltAudioUrl); } catch (_) {} localAltAudioUrl = ''; }
+  localAltAudioName = '';
+  if (activeAudioChoice === 'ext') activeAudioChoice = '';
+  const mv = document.getElementById('localMovieVideo');
+  if (mv) { mv.muted = false; mv.volume = userMovieVolPct / 100; }
+}
+function clearLocalMediaExtras() {
+  revokeSubTrackUrls();
+  localSubTracks = [];
+  activeSubTrackId = '';
+  const mv = document.getElementById('localMovieVideo');
+  if (mv) Array.from(mv.querySelectorAll('track')).forEach(t => t.remove());
+  clearAltAudio();
+  refreshAudioTrackDropdown();
+  refreshSubTrackDropdown();
+}
+function setSubDelayVal(sec) {
+  subDelaySec = Math.max(-15, Math.min(15, Math.round(Number(sec || 0) * 4) / 4));
+  const lbl = document.getElementById('subDelayLbl');
+  if (lbl) lbl.textContent = (subDelaySec > 0 ? '+' : '') + subDelaySec.toFixed(2) + 's';
+  if (localSubTracks.length > 0) rebuildMovieSubTracks();
+}
+function nudgeSubDelay(delta) { setSubDelayVal(subDelaySec + delta); }
+
+function setAudioDelayVal(sec) {
+  audioDelaySec = Math.max(-5, Math.min(5, Math.round(Number(sec || 0) * 20) / 20));
+  const lbl = document.getElementById('audioDelayLbl');
+  if (lbl) lbl.textContent = (audioDelaySec > 0 ? '+' : '') + audioDelaySec.toFixed(2) + 's';
+  syncAltAudioNow(false);
+}
+function nudgeAudioDelay(delta) { setAudioDelayVal(audioDelaySec + delta); }
+
+function onPlaybackSpeedChange(val) {
+  const rate = Math.max(0.5, Math.min(2, Number(val || 1)));
+  movieEl.playbackRate = rate;
+  syncAltAudioNow(false);
+}
+function onAspectChange(mode) {
+  movieEl.classList.remove('aspect-fill', 'aspect-16x9', 'aspect-4x3');
+  if (mode === 'fill') movieEl.classList.add('aspect-fill');
+  else if (mode === '16x9') movieEl.classList.add('aspect-16x9');
+  else if (mode === '4x3') movieEl.classList.add('aspect-4x3');
+}
+function setSubSize(sz) {
+  subSizePref = (sz === 'sm' || sz === 'lg') ? sz : 'md';
+  savePref('closeby_sub_size', subSizePref);
+  movieEl.classList.remove('sub-sm', 'sub-md', 'sub-lg');
+  movieEl.classList.add('sub-' + subSizePref);
+  ['sm', 'md', 'lg'].forEach(function(k) {
+    const b = document.getElementById('subSz' + k[0].toUpperCase() + k.slice(1));
+    if (b) b.classList.toggle('accent', k === subSizePref);
+  });
+}
+
+function getNativeEmbeddedTextTracks(mv) {
+  const list = [];
+  if (!mv || !mv.textTracks) return list;
+  const domTracks = new Set(Array.from(mv.querySelectorAll('track')).map(t => t.track));
+  for (let i = 0; i < mv.textTracks.length; i++) {
+    const tt = mv.textTracks[i];
+    if (!tt || domTracks.has(tt)) continue;
+    if (tt.kind === 'subtitles' || tt.kind === 'captions') list.push({ idx: i, track: tt });
+  }
+  return list;
+}
+function applyActiveSubtitleSelection() {
+  const mv = document.getElementById('localMovieVideo');
+  if (!mv || !mv.textTracks) return;
+  const domTrackEls = Array.from(mv.querySelectorAll('track'));
+  for (let i = 0; i < mv.textTracks.length; i++) mv.textTracks[i].mode = 'disabled';
+  if (!activeSubTrackId || activeSubTrackId === '-1') return;
+  if (activeSubTrackId.startsWith('emb:')) {
+    const idx = Number(activeSubTrackId.slice(4));
+    if (mv.textTracks[idx]) mv.textTracks[idx].mode = 'showing';
+    return;
+  }
+  const el = domTrackEls.find(t => t.getAttribute('data-sub-id') === activeSubTrackId);
+  if (el && el.track) el.track.mode = 'showing';
+}
+function refreshSubTrackDropdown() {
+  const sel = document.getElementById('subTrackSel');
+  if (!sel) return;
+  const mv = document.getElementById('localMovieVideo');
+  const embedded = getNativeEmbeddedTextTracks(mv);
+  const total = localSubTracks.length + embedded.length;
+  sel.textContent = '';
+  const def = document.createElement('option');
+  def.value = ''; def.textContent = total ? ('Subs (' + total + ')') : 'Subs';
+  sel.appendChild(def);
+  const off = document.createElement('option');
+  off.value = '-1'; off.textContent = 'Subs: Off';
+  sel.appendChild(off);
+  embedded.forEach(function(item) {
+    const opt = document.createElement('option');
+    opt.value = 'emb:' + item.idx;
+    const parts = [item.track.language, item.track.label].filter(Boolean);
+    opt.textContent = parts.length ? parts.join(' · ') : ('Embedded #' + (item.idx + 1));
+    sel.appendChild(opt);
+  });
+  localSubTracks.forEach(function(item) {
+    const opt = document.createElement('option');
+    opt.value = item.id; opt.textContent = item.label;
+    sel.appendChild(opt);
+  });
+  if (activeSubTrackId && Array.from(sel.options).some(o => o.value === activeSubTrackId)) sel.value = activeSubTrackId;
+}
+function rebuildMovieSubTracks() {
+  const mv = document.getElementById('localMovieVideo');
+  if (!mv) return;
+  Array.from(mv.querySelectorAll('track')).forEach(t => t.remove());
+  revokeSubTrackUrls();
+  localSubTracks.forEach(function(item) {
+    const shifted = shiftVttTimestamps(item.vtt, subDelaySec);
+    item.url = URL.createObjectURL(new Blob([shifted], { type: 'text/vtt;charset=utf-8' }));
+    if (item.id === activeSubTrackId) localSubUrl = item.url;
+    const tr = document.createElement('track');
+    tr.kind = 'subtitles'; tr.label = item.label; tr.srclang = item.srclang || 'en';
+    tr.src = item.url; tr.setAttribute('data-sub-id', item.id);
+    if (item.id === activeSubTrackId) tr.default = true;
+    tr.addEventListener('load', applyActiveSubtitleSelection);
+    mv.appendChild(tr);
+  });
+  setTimeout(applyActiveSubtitleSelection, 120);
+  refreshSubTrackDropdown();
+}
+function onSubTrackChange(val) {
+  activeSubTrackId = val || '-1';
+  applyActiveSubtitleSelection();
+  refreshSubTrackDropdown();
+}
+
+function refreshAudioTrackDropdown() {
+  const sel = document.getElementById('audioTrackSel');
+  if (!sel) return;
+  const mv = document.getElementById('localMovieVideo');
+  const tracks = (mv && mv.audioTracks) ? mv.audioTracks : null;
+  sel.textContent = '';
+  const hasNative = !!(tracks && tracks.length > 0);
+  const count = (tracks ? tracks.length : 0) + (localAltAudioUrl ? 1 : 0);
+  const def = document.createElement('option');
+  def.value = ''; def.textContent = count > 1 ? ('Audio (' + count + ')') : (localAltAudioUrl ? 'Audio (Default)' : 'Audio');
+  sel.appendChild(def);
+  if (hasNative) {
+    for (let i = 0; i < tracks.length; i++) {
+      const t = tracks[i];
+      const opt = document.createElement('option');
+      opt.value = 'track:' + i;
+      const parts = [t.language, t.label].filter(Boolean);
+      opt.textContent = parts.length ? parts.join(' · ') : ('Track #' + (i + 1));
+      sel.appendChild(opt);
+      if (!activeAudioChoice && t.enabled) activeAudioChoice = 'track:' + i;
+    }
+  } else if (!localAltAudioUrl) {
+    const hint = document.createElement('option');
+    hint.value = '_hint';
+    hint.textContent = (mv && mv.audioTracks === undefined) ? 'Embedded: Safari or +Audio' : 'Default track';
+    sel.appendChild(hint);
+  }
+  if (localAltAudioUrl) {
+    const extOpt = document.createElement('option');
+    extOpt.value = 'ext'; extOpt.textContent = 'Ext · ' + (localAltAudioName || 'Audio');
+    sel.appendChild(extOpt);
+  }
+  if (activeAudioChoice && Array.from(sel.options).some(o => o.value === activeAudioChoice)) sel.value = activeAudioChoice;
+  else if (hasNative && tracks.length === 1 && !localAltAudioUrl) sel.value = 'track:0';
+}
+function syncAltAudioNow(forcePlayState) {
+  const mv = document.getElementById('localMovieVideo');
+  const aa = document.getElementById('localAltAudio');
+  if (!mv || !aa || activeAudioChoice !== 'ext' || !localAltAudioUrl) return;
+  const target = Math.max(0, (mv.currentTime || 0) + audioDelaySec);
+  if (Math.abs((aa.currentTime || 0) - target) > 0.25) {
+    try { aa.currentTime = target; } catch (_) {}
+  }
+  aa.playbackRate = mv.playbackRate || 1;
+  aa.volume = userMovieVolPct / 100;
+  if (forcePlayState) {
+    if (mv.paused) aa.pause();
+    else aa.play().catch(function() {});
+  }
+}
+function onAudioTrackChange(val) {
+  const mv = document.getElementById('localMovieVideo');
+  const aa = document.getElementById('localAltAudio');
+  if (val === '_hint') {
+    chatNotice('ℹ️ Embedded multi-audio works natively in Safari. In Chrome/Edge enable #enable-experimental-web-platform-features, in Firefox set media.track.enabled=true, or click +Audio to load a synced language file (.mp3/.m4a).');
+    refreshAudioTrackDropdown();
+    return;
+  }
+  if (val === 'ext' && localAltAudioUrl) {
+    activeAudioChoice = 'ext';
+    mv.muted = true;
+    syncAltAudioNow(true);
+    chatNotice('🔊 Switched audio to external track: ' + (localAltAudioName || 'Audio'));
+    return;
+  }
+  if (aa) aa.pause();
+  mv.muted = false;
+  mv.volume = userMovieVolPct / 100;
+  activeAudioChoice = val || '';
+  if (val && val.startsWith('track:') && mv.audioTracks) {
+    const idx = Number(val.slice(6));
+    for (let i = 0; i < mv.audioTracks.length; i++) mv.audioTracks[i].enabled = (i === idx);
+    const picked = mv.audioTracks[idx];
+    const lbl = picked ? ([picked.language, picked.label].filter(Boolean).join(' · ') || ('Track #' + (idx + 1))) : ('Track #' + (idx + 1));
+    chatNotice('🔊 Switched audio track to ' + lbl);
+  }
+  refreshAudioTrackDropdown();
+}
+function loadAltAudioBlob(blobOrFile, name) {
+  const aa = document.getElementById('localAltAudio');
+  const mv = document.getElementById('localMovieVideo');
+  if (localAltAudioUrl) { try { URL.revokeObjectURL(localAltAudioUrl); } catch (_) {} }
+  localAltAudioUrl = URL.createObjectURL(blobOrFile);
+  localAltAudioName = name || 'External Audio';
+  aa.src = localAltAudioUrl;
+  activeAudioChoice = 'ext';
+  mv.muted = true;
+  syncAltAudioNow(true);
+  refreshAudioTrackDropdown();
+  chatNotice('🔊 Loaded external audio track: ' + localAltAudioName);
+}
+
+// ── Hover-Only Timeline & 2-Click Seek Protection ────────────────────────────
+function updateCinemaPlayingClass() {
+  const pane = document.querySelector('.cinema-pane');
+  if (!pane) return;
+  const playing = !!(movieEl && movieEl.src && !movieEl.paused && !movieEl.ended);
+  pane.classList.toggle('playing-movie', playing);
+  if (!playing) {
+    if (timelineHideTimer) { clearTimeout(timelineHideTimer); timelineHideTimer = null; }
+    pane.classList.add('timeline-revealed');
+  }
+}
+function revealTimelineTemporarily(keepOpen) {
+  const pane = document.querySelector('.cinema-pane');
+  if (!pane) return;
+  pane.classList.add('timeline-revealed');
+  if (timelineHideTimer) { clearTimeout(timelineHideTimer); timelineHideTimer = null; }
+  if (!keepOpen && pane.classList.contains('playing-movie')) {
+    timelineHideTimer = setTimeout(function() {
+      timelineHideTimer = null;
+      const popOpen = document.getElementById('syncPopover').classList.contains('open');
+      if (!popOpen && !scrubArmed && pane.classList.contains('playing-movie')) {
+        pane.classList.remove('timeline-revealed');
+      }
+    }, 1500);
+  }
+}
+function armScrubSlider(approxSec) {
+  scrubArmed = true;
+  const wrap = document.getElementById('scrubWrap');
+  const hint = document.getElementById('scrubArmHint');
+  if (wrap) wrap.classList.add('armed');
+  if (hint) {
+    hint.textContent = (typeof approxSec === 'number' && movieEl.duration)
+      ? ('Click again to jump to ' + fmtSecJS(approxSec))
+      : 'Click again to seek';
+  }
+  revealTimelineTemporarily(true);
+  if (scrubArmTimer) clearTimeout(scrubArmTimer);
+  scrubArmTimer = setTimeout(disarmScrubSlider, 4000);
+}
+function disarmScrubSlider() {
+  scrubArmed = false;
+  if (scrubArmTimer) { clearTimeout(scrubArmTimer); scrubArmTimer = null; }
+  const wrap = document.getElementById('scrubWrap');
+  if (wrap) wrap.classList.remove('armed');
+  if (document.querySelector('.cinema-pane.playing-movie')) revealTimelineTemporarily(false);
+}
+
+(function initTimelineHoverAndTwoClickSeek() {
+  const bar = document.getElementById('playerBar');
+  const hz = document.getElementById('timelineHoverZone');
+  const shield = document.getElementById('scrubShield');
+  const slider = document.getElementById('scrubSlider');
+
+  if (hz) {
+    hz.addEventListener('pointerenter', function() { revealTimelineTemporarily(true); });
+    hz.addEventListener('pointermove', function() { revealTimelineTemporarily(true); });
+    hz.addEventListener('pointerleave', function() { revealTimelineTemporarily(false); });
+    hz.addEventListener('pointerdown', function() { revealTimelineTemporarily(false); });
+  }
+  if (bar) {
+    bar.addEventListener('pointerenter', function() { revealTimelineTemporarily(true); });
+    bar.addEventListener('pointerleave', function() { revealTimelineTemporarily(false); });
+  }
+  if (shield) {
+    shield.addEventListener('pointerdown', function(e) {
+      e.preventDefault();
+      e.stopPropagation();
+      const r = shield.getBoundingClientRect();
+      const frac = Math.max(0, Math.min(1, (e.clientX - r.left) / (r.width || 1)));
+      const approx = movieEl.duration ? (frac * movieEl.duration) : null;
+      armScrubSlider(approx);
+    });
+  }
+  if (slider) {
+    slider.addEventListener('pointerdown', function() {
+      if (scrubArmTimer) { clearTimeout(scrubArmTimer); scrubArmTimer = null; }
+      revealTimelineTemporarily(true);
+    });
+    slider.addEventListener('input', function() {
+      if (!scrubArmed) return;
+      if (scrubArmTimer) { clearTimeout(scrubArmTimer); scrubArmTimer = null; }
+      document.getElementById('curTimeLbl').textContent = fmtSecJS(Number(this.value || 0));
+    });
+    slider.addEventListener('change', function() {
+      if (!movieEl.src || !scrubArmed) return;
+      movieEl.currentTime = Number(this.value || 0);
+      setTimeout(disarmScrubSlider, 220);
+    });
+    slider.addEventListener('pointerup', function() {
+      if (scrubArmed) {
+        if (scrubArmTimer) clearTimeout(scrubArmTimer);
+        scrubArmTimer = setTimeout(disarmScrubSlider, 1800);
+      }
+    });
+  }
+})();
 
 function loadMovieBlob(blobOrFile, name) {
   const mv = document.getElementById('localMovieVideo');
+  const replacingMovie = !!localMovieUrl;
   if (localMovieUrl) { try { URL.revokeObjectURL(localMovieUrl); } catch (_) {} }
+  clearAltAudio();
+  if (replacingMovie) {
+    revokeSubTrackUrls();
+    localSubTracks = [];
+    activeSubTrackId = '';
+    Array.from(mv.querySelectorAll('track')).forEach(t => t.remove());
+  }
+  setSubDelayVal(0);
+  setAudioDelayVal(0);
+  disarmScrubSlider();
   localMovieUrl = URL.createObjectURL(blobOrFile);
   localMovieName = name || 'Local Video';
   mv.src = localMovieUrl;
+  mv.muted = false;
   mv.volume = userMovieVolPct / 100;
   mv.classList.add('show');
   remoteOnStage = false;
   document.getElementById('stageShareVideo').classList.remove('show');
   document.getElementById('stageCard').classList.add('hidden');
   switchStageMode('cinema', true);
+  if (!replacingMovie && localSubTracks.length > 0) rebuildMovieSubTracks();
+  refreshAudioTrackDropdown();
+  refreshSubTrackDropdown();
+  updateCinemaPlayingClass();
   chatNotice('🎬 Loaded ' + localMovieName + ' locally (zero upload).');
 }
 
 function loadSubtitleText(rawText, name) {
-  const mv = document.getElementById('localMovieVideo');
-  Array.from(mv.querySelectorAll('track')).forEach(t => t.remove());
-  if (localSubUrl) { try { URL.revokeObjectURL(localSubUrl); } catch (_) {} }
+  const label = name || 'Subtitles';
+  const ext = label.includes('.') ? label.slice(label.lastIndexOf('.')).toLowerCase() : '';
+  const cleanText = String(rawText || '').trim();
+  if (ext === '.sub' && /^\{\d+\}\{\d+\}/.test(cleanText)) {
+    chatNotice('⚠️ MicroDVD .sub format needs frame-rate conversion. Please convert to .srt, .vtt, or .ass first.');
+    return;
+  }
   const vtt = srtToVtt(rawText);
-  localSubUrl = URL.createObjectURL(new Blob([vtt], { type: 'text/vtt' }));
-  const tr = document.createElement('track');
-  tr.kind = 'subtitles'; tr.label = name || 'Subtitles'; tr.srclang = 'en'; tr.src = localSubUrl; tr.default = true;
-  mv.appendChild(tr);
-  setTimeout(function() { if (mv.textTracks && mv.textTracks[0]) mv.textTracks[0].mode = 'showing'; }, 150);
-  chatNotice('💬 Loaded subtitle: ' + (name || 'subtitles.vtt'));
+  if (!/-->/.test(vtt)) {
+    chatNotice('⚠️ Could not find valid subtitle timestamps in "' + label + '". Supported: .srt, .vtt, .ass, .ssa.');
+    return;
+  }
+  const existingIdx = localSubTracks.findIndex(t => t.label === label);
+  const trackId = existingIdx >= 0 ? localSubTracks[existingIdx].id : ('sub:' + (Date.now().toString(36) + localSubTracks.length));
+  const entry = { id: trackId, label: label, url: '', vtt: vtt, srclang: guessSubLang(label) };
+  if (existingIdx >= 0) {
+    if (localSubTracks[existingIdx].url) { try { URL.revokeObjectURL(localSubTracks[existingIdx].url); } catch (_) {} }
+    localSubTracks[existingIdx] = entry;
+  } else {
+    localSubTracks.push(entry);
+  }
+  activeSubTrackId = trackId;
+  rebuildMovieSubTracks();
+  chatNotice('💬 Loaded subtitle: ' + label + (subDelaySec ? (' (delay ' + subDelaySec.toFixed(2) + 's)') : ''));
 }
 
 document.getElementById('movieFileInput').addEventListener('change', function() {
@@ -2367,40 +2944,72 @@ document.getElementById('subFileInput').addEventListener('change', async functio
   const f = this.files && this.files[0]; this.value = '';
   if (f) loadSubtitleText(await f.text(), f.name);
 });
+document.getElementById('altAudioFileInput').addEventListener('change', function() {
+  const f = this.files && this.files[0]; this.value = '';
+  if (f) loadAltAudioBlob(f, f.name);
+});
+document.getElementById('localAltAudio').addEventListener('loadedmetadata', function() { syncAltAudioNow(true); });
 
 const movieEl = document.getElementById('localMovieVideo');
 movieEl.addEventListener('error', function() {
-  chatNotice('⚠️ Browser cannot decode this container/audio codec natively (e.g., MKV AC3 on Safari). Convert to MP4/MOV or use desktop VLC.');
+  chatNotice('⚠️ Browser cannot decode this container/audio codec natively (e.g., MKV AC3/DTS/EAC3). Remux to MP4 (AAC) or use desktop closeby.exe (VLC).');
 });
 movieEl.addEventListener('loadedmetadata', function() {
   document.getElementById('durTimeLbl').textContent = fmtSecJS(movieEl.duration || 0);
   document.getElementById('scrubSlider').max = String(Math.floor(movieEl.duration || 100));
+  if (!movieAudioListenersBound) {
+    movieAudioListenersBound = true;
+    if (movieEl.audioTracks && typeof movieEl.audioTracks.addEventListener === 'function') {
+      movieEl.audioTracks.addEventListener('addtrack', refreshAudioTrackDropdown);
+      movieEl.audioTracks.addEventListener('removetrack', refreshAudioTrackDropdown);
+      movieEl.audioTracks.addEventListener('change', refreshAudioTrackDropdown);
+    }
+    if (movieEl.textTracks && typeof movieEl.textTracks.addEventListener === 'function') {
+      movieEl.textTracks.addEventListener('addtrack', refreshSubTrackDropdown);
+      movieEl.textTracks.addEventListener('removetrack', refreshSubTrackDropdown);
+    }
+  }
+  refreshAudioTrackDropdown();
+  refreshSubTrackDropdown();
+  if (localSubTracks.length > 0) setTimeout(applyActiveSubtitleSelection, 120);
   updateMatchHealth();
   sendLocalMovieStatus();
+  updateCinemaPlayingClass();
 });
 movieEl.addEventListener('timeupdate', function() {
   if (!movieEl.duration) return;
   document.getElementById('curTimeLbl').textContent = fmtSecJS(movieEl.currentTime || 0);
-  document.getElementById('scrubSlider').value = String(Math.floor(movieEl.currentTime || 0));
+  if (!scrubArmed) document.getElementById('scrubSlider').value = String(Math.floor(movieEl.currentTime || 0));
+  if (activeAudioChoice === 'ext' && localAltAudioUrl) {
+    const aa = document.getElementById('localAltAudio');
+    const target = Math.max(0, (movieEl.currentTime || 0) + audioDelaySec);
+    if (aa && Math.abs((aa.currentTime || 0) - target) > 0.35) {
+      try { aa.currentTime = target; } catch (_) {}
+    }
+  }
 });
 movieEl.addEventListener('play', function() {
   document.getElementById('playPauseBtn').textContent = 'Pause';
+  updateCinemaPlayingClass();
+  revealTimelineTemporarily(false);
+  syncAltAudioNow(true);
   if (Date.now() < localIgnoreUntil) return;
   sendEncryptedEvent({ type: 'play', time: Math.max(0, (movieEl.currentTime || 0) - syncOffsetSec) });
 });
 movieEl.addEventListener('pause', function() {
   document.getElementById('playPauseBtn').textContent = 'Play';
+  updateCinemaPlayingClass();
+  syncAltAudioNow(true);
   if (Date.now() < localIgnoreUntil) return;
   sendEncryptedEvent({ type: 'pause', time: Math.max(0, (movieEl.currentTime || 0) - syncOffsetSec) });
 });
+movieEl.addEventListener('ended', function() { updateCinemaPlayingClass(); });
 movieEl.addEventListener('seeked', function() {
+  syncAltAudioNow(true);
   if (Date.now() < localIgnoreUntil) return;
   sendEncryptedEvent({ type: 'seek', time: Math.max(0, (movieEl.currentTime || 0) - syncOffsetSec) });
 });
-document.getElementById('scrubSlider').addEventListener('change', function() {
-  if (!movieEl.src) return;
-  movieEl.currentTime = Number(this.value || 0);
-});
+movieEl.addEventListener('ratechange', function() { syncAltAudioNow(false); });
 
 function toggleLocalPlayPause() {
   if (!movieEl.src) { triggerMovieFilePick(); return; }
@@ -2415,6 +3024,8 @@ function onMovieVolumeInput(v) {
   userMovieVolPct = Math.max(0, Math.min(100, Number(v || 100)));
   savePref('closeby_vlc_vol', userMovieVolPct);
   movieEl.volume = userMovieVolPct / 100;
+  const aa = document.getElementById('localAltAudio');
+  if (aa) aa.volume = userMovieVolPct / 100;
 }
 function sendLocalMovieStatus() {
   if (!movieEl.src) return;
@@ -2746,8 +3357,7 @@ async function applyDesiredMediaState() {
   const preset = QUALITY_PRESETS[effKey] || QUALITY_PRESETS['480p'];
 
   if (qKey === 'lite' && micWanted) {
-    micWanted = false;
-    chatNotice('Lite Relay mode is silent video. Switch quality to 144p–1080p for voice.');
+    startVoiceRelayTx();
   }
 
   if (!camWanted && !micWanted && !shareMode) {
@@ -2806,7 +3416,8 @@ async function applyDesiredMediaState() {
     stopCamHardwareOnly();
   }
 
-  if (micWanted && qKey !== 'lite') {
+  if (micWanted) {
+    stopMicTest();
     const micLive = rawMicTrack && rawMicTrack.readyState === 'live';
     if (!micLive || activeMicAntiEcho !== antiEchoEnabled || activeMicDeviceUsed !== selectedMicId) {
       stopMicHardwareOnly();
@@ -2814,7 +3425,7 @@ async function applyDesiredMediaState() {
         const aConstraints = {
           echoCancellation: { ideal: true },
           noiseSuppression: { ideal: true },
-          autoGainControl: { ideal: !antiEchoEnabled },
+          autoGainControl: { ideal: true },
           channelCount: { ideal: 1 }
         };
         if (selectedMicId) aConstraints.deviceId = { ideal: selectedMicId };
@@ -2823,7 +3434,8 @@ async function applyDesiredMediaState() {
         activeMicAntiEcho = antiEchoEnabled;
         activeMicDeviceUsed = selectedMicId;
         if (rawMicTrack) {
-          processedMicTrack = buildMicDSPTrack(rawMicTrack);
+          rawMicTrack.onended = function() { if (micWanted) { micWanted = false; queueMediaUpdate(); } };
+          processedMicTrack = antiEchoEnabled ? buildMicDSPTrack(rawMicTrack) : (startAudioMeterLoop(), rawMicTrack);
           outboundStream.getAudioTracks().forEach(t => outboundStream.removeTrack(t));
           if (processedMicTrack) outboundStream.addTrack(processedMicTrack);
         }
@@ -2836,6 +3448,7 @@ async function applyDesiredMediaState() {
     }
   } else {
     stopMicHardwareOnly();
+    stopVoiceRelayTx();
   }
 
   const activeVid = getActiveOutboundVideoTrack();
@@ -2846,14 +3459,18 @@ async function applyDesiredMediaState() {
 
   if (qKey === 'lite') {
     closePeerConnectionOnly();
-    if (activeVid) {
-      startLiteRelayTx();
-      updateCamUI('Lite Relay (E2EE)', 'lite', remoteHasVideo ? '' : 'Sending encrypted Lite video...');
+    if (activeVid) startLiteRelayTx();
+    else stopLiteRelayTx();
+    if (micWanted && rawMicTrack && rawMicTrack.readyState === 'live') startVoiceRelayTx();
+    else stopVoiceRelayTx();
+    if (activeVid || micWanted) {
+      updateCamUI('Lite Relay (E2EE)', 'lite', remoteHasVideo ? '' : (micWanted ? 'Encrypted Lite voice/video relay active' : 'Sending encrypted Lite video...'));
     } else refreshCamStatusDisplay();
     return;
   }
 
   stopLiteRelayTx();
+  if (p2pConnected) stopVoiceRelayTx();
   ensurePeerConnection();
   await syncTracksToPeerConnection();
   await applySenderBitrateLimits();
@@ -2911,23 +3528,52 @@ async function computeCallSafetyEmojis() {
 }
 
 async function showCallStatsToast() {
-  if (!pc) { chatNotice('No active P2P call yet.'); return; }
-  let rxInfo = '', txInfo = '', rttMs = '';
+  if (!pc) {
+    chatNotice(voiceRelayTxActive || voiceRelayRxActive ? '📊 E2EE Voice Relay active (8 kHz µ-law · ~64 kbps max while speaking, 0 idle)' : 'No active call yet.');
+    return;
+  }
+  let rxInfo = '', txInfo = '', rttMs = '', routeType = '', aTxKbps = '', aRxKbps = '', aLoss = '';
   try {
     const stats = await pc.getStats();
+    const localCands = {};
+    const remoteCands = {};
+    let curTxBytes = 0, curRxBytes = 0, nowTs = 0;
+    stats.forEach(function(rep) {
+      if (rep.type === 'local-candidate') localCands[rep.id] = rep;
+      if (rep.type === 'remote-candidate') remoteCands[rep.id] = rep;
+    });
     stats.forEach(function(rep) {
       if (rep.type === 'inbound-rtp' && rep.kind === 'video' && rep.frameWidth) {
-        rxInfo = 'RX ' + rep.frameWidth + 'x' + rep.frameHeight + '@' + Math.round(rep.framesPerSecond || 0) + 'fps';
+        rxInfo = 'V-RX ' + rep.frameWidth + 'x' + rep.frameHeight + '@' + Math.round(rep.framesPerSecond || 0) + 'fps';
       }
       if (rep.type === 'outbound-rtp' && rep.kind === 'video' && rep.frameWidth) {
-        txInfo = 'TX ' + rep.frameWidth + 'x' + rep.frameHeight + '@' + Math.round(rep.framesPerSecond || 0) + 'fps';
+        txInfo = 'V-TX ' + rep.frameWidth + 'x' + rep.frameHeight + '@' + Math.round(rep.framesPerSecond || 0) + 'fps';
       }
-      if (rep.type === 'candidate-pair' && rep.state === 'succeeded' && typeof rep.currentRoundTripTime === 'number') {
-        rttMs = Math.round(rep.currentRoundTripTime * 1000) + 'ms';
+      if (rep.type === 'outbound-rtp' && rep.kind === 'audio') {
+        curTxBytes = rep.bytesSent || 0;
+        nowTs = Math.max(nowTs, rep.timestamp || 0);
+      }
+      if (rep.type === 'inbound-rtp' && rep.kind === 'audio') {
+        curRxBytes = rep.bytesReceived || 0;
+        nowTs = Math.max(nowTs, rep.timestamp || 0);
+        const lost = rep.packetsLost || 0, got = rep.packetsReceived || 0;
+        if (lost + got > 0) aLoss = 'Loss ' + Math.round((lost / (lost + got)) * 100) + '%';
+      }
+      if (rep.type === 'candidate-pair' && rep.state === 'succeeded') {
+        if (typeof rep.currentRoundTripTime === 'number') rttMs = Math.round(rep.currentRoundTripTime * 1000) + 'ms';
+        const lc = localCands[rep.localCandidateId], rc = remoteCands[rep.remoteCandidateId];
+        if (lc || rc) routeType = ((lc && lc.candidateType === 'relay') || (rc && rc.candidateType === 'relay')) ? 'TURN relay' : 'Direct P2P';
       }
     });
+    if (nowTs > prevAudioStats.ts && prevAudioStats.ts > 0) {
+      const dtSec = (nowTs - prevAudioStats.ts) / 1000;
+      aTxKbps = 'A-TX ' + Math.max(0, Math.round(((curTxBytes - prevAudioStats.txBytes) * 8) / dtSec / 1000)) + 'kbps';
+      aRxKbps = 'A-RX ' + Math.max(0, Math.round(((curRxBytes - prevAudioStats.rxBytes) * 8) / dtSec / 1000)) + 'kbps';
+    }
+    if (nowTs > 0) prevAudioStats = { ts: nowTs, txBytes: curTxBytes, rxBytes: curRxBytes };
   } catch (_) {}
-  const parts = [txInfo, rxInfo, rttMs ? ('Ping ' + rttMs) : '', callSafetyEmojis ? ('DTLS Verify: ' + callSafetyEmojis) : ''].filter(Boolean);
+  const relayTag = (voiceRelayTxActive || voiceRelayRxActive) ? 'WS Voice Relay' : '';
+  const parts = [routeType || relayTag, txInfo, rxInfo, aTxKbps, aRxKbps, aLoss, rttMs ? ('Ping ' + rttMs) : '', callSafetyEmojis ? ('DTLS: ' + callSafetyEmojis) : ''].filter(Boolean);
   lastCallStatsText = parts.join(' · ') || 'P2P Connected';
   chatNotice('📊 ' + lastCallStatsText);
 }
@@ -2952,7 +3598,8 @@ async function scheduleNegotiation(iceRestart) {
     preferHardwareVideoCodecs();
     const offer = await pc.createOffer(iceRestart ? { iceRestart: true } : undefined);
     if (!pc || pc.signalingState !== 'stable') { negotiationQueued = true; return; }
-    await pc.setLocalDescription(offer);
+    const tunedOffer = { type: offer.type, sdp: tuneOpusSdp(offer.sdp) };
+    await pc.setLocalDescription(tunedOffer);
     sendRtcPayload({ type: 'sdp', description: pc.localDescription });
   } catch (_) {
   } finally {
@@ -3031,6 +3678,13 @@ function ensurePeerConnection() {
       remoteHasAudio = true;
       attachRemoteAudioAnalyser(remoteAudioStream);
       ra.play().catch(function() {});
+      track.onunmute = function() {
+        if (remotePeerMicOn) {
+          remoteHasAudio = true;
+          ra.play().catch(function() {});
+          refreshCamStatusDisplay();
+        }
+      };
       track.onended = function() { remoteHasAudio = false; refreshCamStatusDisplay(); };
     }
     refreshCamStatusDisplay();
@@ -3043,6 +3697,7 @@ function ensurePeerConnection() {
       p2pConnected = true;
       stopFallbackWatchdog();
       stopLiteRelayTx();
+      stopVoiceRelayTx();
       applySenderBitrateLimits();
       broadcastLocalMediaState();
       computeCallSafetyEmojis();
@@ -3054,7 +3709,7 @@ function ensurePeerConnection() {
       activateFirewallLiteFallback();
     } else if (st === 'disconnected' || st === 'closed') {
       p2pConnected = false;
-      if ((camWanted || shareMode) && currentQualityKey() !== 'lite') startFallbackWatchdog();
+      if ((camWanted || micWanted || shareMode) && currentQualityKey() !== 'lite') startFallbackWatchdog();
       refreshCamStatusDisplay();
     }
   };
@@ -3118,16 +3773,56 @@ async function applySenderBitrateLimits() {
           params.degradationPreference = 'balanced';
         }
       } else if (sender.track.kind === 'audio') {
-        params.encodings[0].maxBitrate = 40000;
+        params.encodings[0].maxBitrate = 32000;
       }
       await sender.setParameters(params);
     } catch (_) {}
   }
 }
 
+function tuneOpusSdp(sdp) {
+  if (!sdp || typeof sdp !== 'string') return sdp;
+  const m = sdp.match(/a=rtpmap:(\d+)\s+opus\/48000(?:\/\d+)?/i);
+  if (!m) return sdp;
+  const pt = m[1];
+  const desired = { useinbandfec: '1', usedtx: '0', stereo: '0', maxaveragebitrate: '32000', minptime: '10' };
+  const fmtpRe = new RegExp('(a=fmtp:' + pt + '\s+)([^\r\n]+)', 'i');
+  if (fmtpRe.test(sdp)) {
+    return sdp.replace(fmtpRe, function(_, prefix, paramsStr) {
+      const kv = {};
+      paramsStr.split(';').forEach(function(part) {
+        const p = part.trim();
+        if (!p) return;
+        const eq = p.indexOf('=');
+        if (eq > 0) kv[p.slice(0, eq).trim().toLowerCase()] = p.slice(eq + 1).trim();
+        else kv[p.toLowerCase()] = '';
+      });
+      Object.keys(desired).forEach(function(k) { kv[k] = desired[k]; });
+      return prefix + Object.keys(kv).map(k => kv[k] === '' ? k : (k + '=' + kv[k])).join(';');
+    });
+  }
+  return sdp.replace(new RegExp('(a=rtpmap:' + pt + '\s+opus\/48000(?:\/\d+)?\r?\n)', 'i'), '$1a=fmtp:' + pt + ' minptime=10;useinbandfec=1;usedtx=0;stereo=0;maxaveragebitrate=32000\r\n');
+}
+
+setInterval(function() {
+  if (!partnerInfo.online || currentQualityKey() === 'lite') return;
+  if (!camWanted && !micWanted && !shareMode) return;
+  if (!pc) { ensurePeerConnection(); syncTracksToPeerConnection(); return; }
+  if (pc.signalingState === 'stable' && !makingOffer && pc.getTransceivers) {
+    let unnegotiatedSend = false;
+    pc.getTransceivers().forEach(function(tr) {
+      if (tr.sender && tr.sender.track && tr.sender.track.readyState === 'live') {
+        const cur = tr.currentDirection || '';
+        if (cur !== 'sendrecv' && cur !== 'sendonly') unnegotiatedSend = true;
+      }
+    });
+    if (unnegotiatedSend) scheduleNegotiation(false);
+  }
+}, 4500);
+
 function broadcastLocalMediaState() {
   const hasVid = !!getActiveOutboundVideoTrack();
-  const hasMic = !!(micWanted && processedMicTrack && processedMicTrack.readyState === 'live' && currentQualityKey() !== 'lite');
+  const hasMic = !!(micWanted && (processedMicTrack || rawMicTrack) && (processedMicTrack || rawMicTrack).readyState === 'live');
   if (!hasVid && !hasMic) sendRtcPayload({ type: 'media_off' });
   else sendRtcPayload({ type: 'media_state', cam: hasVid, mic: hasMic, sharing: !!shareMode });
 }
@@ -3220,7 +3915,7 @@ async function onRtcSignal(fromSid, rawPayload) {
       if (desc.type === 'offer') {
         await syncTracksToPeerConnection();
         const ans = await conn.createAnswer();
-        await conn.setLocalDescription(ans);
+        await conn.setLocalDescription({ type: ans.type, sdp: tuneOpusSdp(ans.sdp) });
         sendRtcPayload({ type: 'sdp', description: conn.localDescription });
         broadcastLocalMediaState();
         computeCallSafetyEmojis();
@@ -3341,9 +4036,11 @@ async function toggleVoiceNoteRecord() {
     return;
   }
   try {
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true, video: false });
+    const vnConstraints = { echoCancellation: { ideal: true }, noiseSuppression: { ideal: true }, autoGainControl: { ideal: true }, channelCount: { ideal: 1 } };
+    if (selectedMicId) vnConstraints.deviceId = { ideal: selectedMicId };
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: vnConstraints, video: false });
     const mime = MediaRecorder.isTypeSupported('audio/webm;codecs=opus') ? 'audio/webm;codecs=opus'
-      : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : '');
+      : (MediaRecorder.isTypeSupported('audio/mp4') ? 'audio/mp4' : (MediaRecorder.isTypeSupported('audio/ogg;codecs=opus') ? 'audio/ogg;codecs=opus' : ''));
     voiceChunks = [];
     voiceRecorder = mime ? new MediaRecorder(stream, { mimeType: mime, audioBitsPerSecond: 24000 }) : new MediaRecorder(stream);
     btn.classList.add('rec');
@@ -5870,6 +6567,32 @@ function toggleSettingsPopover(force) {
   el.classList.toggle('open', next);
   document.getElementById('settingsGearBtn').classList.toggle('on', next);
   if (next) refreshMediaDeviceLists();
+  else stopMicTest();
+}
+async function toggleMicTest() {
+  if (micTestStream) { stopMicTest(); return; }
+  if (micWanted) { chatNotice('Your mic is already live — speak to watch the meter!'); return; }
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { chatNotice('Microphone unavailable.'); return; }
+  try {
+    const c = { echoCancellation: { ideal: true }, noiseSuppression: { ideal: true }, autoGainControl: { ideal: true }, channelCount: { ideal: 1 } };
+    if (selectedMicId) c.deviceId = { ideal: selectedMicId };
+    micTestStream = await navigator.mediaDevices.getUserMedia({ audio: c, video: false });
+    const ctx = ensureAudioContext();
+    if (!ctx) { stopMicTest(); return; }
+    micTestSource = ctx.createMediaStreamSource(micTestStream);
+    micTestAnalyser = ctx.createAnalyser(); micTestAnalyser.fftSize = 512;
+    micTestSource.connect(micTestAnalyser);
+    document.getElementById('micTestBtn').textContent = 'Stop Test';
+    document.getElementById('micTestBtn').classList.add('on');
+    startAudioMeterLoop();
+  } catch (_) { stopMicTest(); chatNotice('Mic test blocked or device busy.'); }
+}
+function stopMicTest() {
+  if (micTestSource) { try { micTestSource.disconnect(); } catch (_) {} micTestSource = null; }
+  micTestAnalyser = null;
+  if (micTestStream) { micTestStream.getTracks().forEach(t => { try { t.stop(); } catch (_) {} }); micTestStream = null; }
+  const b = document.getElementById('micTestBtn');
+  if (b) { b.textContent = 'Test Mic'; b.classList.remove('on'); }
 }
 async function refreshMediaDeviceLists() {
   if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return;
@@ -5903,9 +6626,9 @@ function applySpeakerOutputDevice() {
   if (ra && typeof ra.setSinkId === 'function' && selectedSpkId) ra.setSinkId(selectedSpkId).catch(function() {});
 }
 function onGateThreshInput(val) {
-  const n = Math.max(5, Math.min(60, Math.round(Number(val || 17))));
+  const n = Math.max(5, Math.min(60, Math.round(Number(val || 12))));
   micGateThreshold = n / 1000.0;
-  savePref('closeby_gate_thresh', n);
+  savePref('closeby_gate_thresh_v2', n);
   document.getElementById('gateThreshLbl').textContent = String(n);
   document.getElementById('micGateMarker').style.left = Math.min(96, Math.round((n / 60) * 100)) + '%';
 }
@@ -5936,9 +6659,16 @@ function toggleSpotlight() {
   document.getElementById('tilesArea').classList.toggle('spotlight', tileSpotlight);
   document.getElementById('spotlightBtn').classList.toggle('on', tileSpotlight);
 }
+function applySpeakerGateUI() {
+  const b = document.getElementById('antiEchoBtn');
+  if (!b) return;
+  b.textContent = 'Speaker Gate: ' + (antiEchoEnabled ? 'ON' : 'OFF');
+  b.classList.toggle('on', antiEchoEnabled);
+}
 function toggleAntiEcho() {
   antiEchoEnabled = !antiEchoEnabled;
-  const b = document.getElementById('antiEchoBtn'); b.textContent = 'Anti-Echo: ' + (antiEchoEnabled ? 'ON' : 'OFF'); b.classList.toggle('on', antiEchoEnabled);
+  savePref('closeby_speaker_gate', antiEchoEnabled ? '1' : '0');
+  applySpeakerGateUI();
   if (micWanted) queueMediaUpdate();
 }
 
@@ -6016,19 +6746,28 @@ function startAudioMeterLoop() {
     if (micWanted && micAnalyser && micGateNode && audioCtx) {
       const lRms = computeRMS(micAnalyser);
       if (meterEl) meterEl.style.width = Math.min(100, Math.round((lRms / 0.06) * 100)) + '%';
-      const effThresh = (antiEchoEnabled && partnerSpeaking) ? (micGateThreshold * 2.25) : micGateThreshold;
+      const effThresh = (antiEchoEnabled && partnerSpeaking) ? (micGateThreshold * 1.45) : micGateThreshold;
       let localSpeaking = false;
       if (antiEchoEnabled) {
-        if (lRms > effThresh) localVoiceHoldUntil = now + 340;
+        if (lRms > effThresh) localVoiceHoldUntil = now + 420;
         localSpeaking = now < localVoiceHoldUntil;
-      } else localSpeaking = lRms > 0.012;
-      const targetGain = antiEchoEnabled ? (localSpeaking ? 1.0 : 0.0) : 1.0;
-      micGateNode.gain.setTargetAtTime(targetGain, audioCtx.currentTime, targetGain > 0.5 ? 0.015 : 0.045);
-      const openNow = targetGain > 0.5 && localSpeaking;
+      } else localSpeaking = lRms > 0.008;
+      const targetGain = antiEchoEnabled ? (localSpeaking ? 1.0 : 0.12) : 1.0;
+      micGateNode.gain.setTargetAtTime(targetGain, audioCtx.currentTime, localSpeaking ? 0.015 : 0.06);
+      const openNow = localSpeaking;
       if (openNow !== gateCurrentlyOpen) {
         gateCurrentlyOpen = openNow;
         document.getElementById('gateDot').classList.toggle('open', openNow);
         document.getElementById('selfTile').classList.toggle('speaking', openNow);
+      }
+    } else if (micTestAnalyser) {
+      const tRms = computeRMS(micTestAnalyser);
+      if (meterEl) meterEl.style.width = Math.min(100, Math.round((tRms / 0.06) * 100)) + '%';
+    } else if (micWanted && rawMicTrack && !antiEchoEnabled) {
+      if (meterEl) meterEl.style.width = '0%';
+      if (!gateCurrentlyOpen) {
+        gateCurrentlyOpen = true;
+        document.getElementById('gateDot').classList.add('open');
       }
     } else if (meterEl) meterEl.style.width = '0%';
   }, 50);
@@ -6066,25 +6805,129 @@ function refreshCamStatusDisplay() {
   document.getElementById('partnerAvatar').classList.toggle('hidden', remoteHasVideo || liteShow);
   let sub = partnerInfo.online ? 'Connected · camera off' : 'Waiting for partner...';
   if (remoteHasAudio && !remoteHasVideo) sub = 'Voice live (cam off)';
-  if (liteTxTimer || liteShow) updateCamUI('Lite Relay', 'lite', sub);
+  if (liteTxTimer || liteShow || voiceRelayTxActive || voiceRelayRxActive) updateCamUI('Lite Relay', 'lite', (voiceRelayTxActive || voiceRelayRxActive) ? 'Encrypted voice relay active' : sub);
   else if (p2pConnected && (camWanted || micWanted || shareMode || remoteHasVideo || remoteHasAudio)) updateCamUI(remotePeerSharing ? 'Screen P2P' : 'P2P Live', 'live', sub);
   else if (camWanted || micWanted || shareMode) updateCamUI('connecting...', '', sub);
   else updateCamUI('cam & mic off', '', sub);
 }
 
+// ── Encrypted Light Voice Relay Fallback (8 kHz Mono G.711 µ-law over E2EE WS) ─
+function linearToMuLaw(sample) {
+  const MAX = 32635, BIAS = 132;
+  let s = Math.max(-1, Math.min(1, sample)) * 32768;
+  let sign = (s < 0) ? 0x80 : 0;
+  if (s < 0) s = -s;
+  if (s > MAX) s = MAX;
+  s += BIAS;
+  let exp = 7;
+  for (let mask = 0x4000; (s & mask) === 0 && exp > 0; exp--, mask >>= 1) {}
+  const mant = (s >> (exp + 3)) & 0x0F;
+  return (~(sign | (exp << 4) | mant)) & 0xFF;
+}
+function muLawToLinear(u) {
+  u = (~u) & 0xFF;
+  const sign = u & 0x80;
+  const exp = (u >> 4) & 0x07;
+  const mant = u & 0x0F;
+  let t = ((mant << 3) + 132) << exp;
+  t -= 132;
+  return (sign ? -t : t) / 32768.0;
+}
+function startVoiceRelayTx() {
+  if (voiceRelayTxActive || !micWanted || !rawMicTrack || rawMicTrack.readyState !== 'live') return;
+  const ctx = ensureAudioContext();
+  if (!ctx || typeof ctx.createScriptProcessor !== 'function') return;
+  try {
+    voiceRelaySrc = ctx.createMediaStreamSource(new MediaStream([rawMicTrack]));
+    voiceRelayProc = ctx.createScriptProcessor(2048, 1, 1);
+    voiceRelayZeroGain = ctx.createGain();
+    voiceRelayZeroGain.gain.value = 0;
+    voiceRelaySampleBuf = [];
+    voiceRelayPhase = 0;
+    const ratio = ctx.sampleRate / VOICE_RELAY_SR;
+    voiceRelayProc.onaudioprocess = function(ev) {
+      if (!voiceRelayTxActive || !micWanted || !partnerInfo.online || (p2pConnected && currentQualityKey() !== 'lite')) return;
+      const inp = ev.inputBuffer.getChannelData(0);
+      let i = voiceRelayPhase;
+      for (; i < inp.length; i += ratio) {
+        const idx = Math.floor(i);
+        if (idx >= 0 && idx < inp.length) voiceRelaySampleBuf.push(inp[idx]);
+      }
+      voiceRelayPhase = i - inp.length;
+      while (voiceRelaySampleBuf.length >= VOICE_RELAY_CHUNK_SAMPLES) {
+        const chunk = voiceRelaySampleBuf.splice(0, VOICE_RELAY_CHUNK_SAMPLES);
+        let sq = 0;
+        for (let k = 0; k < chunk.length; k++) sq += chunk[k] * chunk[k];
+        const rms = Math.sqrt(sq / chunk.length);
+        if (rms < 0.008) continue;
+        const u8 = new Uint8Array(chunk.length);
+        for (let k = 0; k < chunk.length; k++) u8[k] = linearToMuLaw(chunk[k]);
+        sendEncryptedEvent({ type: 'voice_pkt', sr: VOICE_RELAY_SR, d: bytesToB64(u8) });
+      }
+    };
+    voiceRelaySrc.connect(voiceRelayProc);
+    voiceRelayProc.connect(voiceRelayZeroGain);
+    voiceRelayZeroGain.connect(ctx.destination);
+    voiceRelayTxActive = true;
+    refreshCamStatusDisplay();
+  } catch (_) { stopVoiceRelayTx(); }
+}
+function stopVoiceRelayTx() {
+  voiceRelayTxActive = false;
+  voiceRelaySampleBuf = [];
+  voiceRelayPhase = 0;
+  if (voiceRelayProc) { try { voiceRelayProc.onaudioprocess = null; voiceRelayProc.disconnect(); } catch (_) {} voiceRelayProc = null; }
+  if (voiceRelaySrc) { try { voiceRelaySrc.disconnect(); } catch (_) {} voiceRelaySrc = null; }
+  if (voiceRelayZeroGain) { try { voiceRelayZeroGain.disconnect(); } catch (_) {} voiceRelayZeroGain = null; }
+}
+function onRelayVoicePacket(sr, b64) {
+  if (p2pConnected && remoteHasAudio && currentQualityKey() !== 'lite') return;
+  if (partnerAudioMuted || userPartnerVolPct <= 0) return;
+  const ctx = ensureAudioContext();
+  if (!ctx || typeof b64 !== 'string' || b64.length > 8192) return;
+  try {
+    const u8 = b64ToBytes(b64);
+    if (!u8.length) return;
+    const rate = Math.max(4000, Math.min(16000, Number(sr || VOICE_RELAY_SR)));
+    const buf = ctx.createBuffer(1, u8.length, rate);
+    const ch = buf.getChannelData(0);
+    for (let i = 0; i < u8.length; i++) ch[i] = muLawToLinear(u8[i]);
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    const gain = ctx.createGain();
+    gain.gain.value = Math.max(0, Math.min(1, userPartnerVolPct / 100));
+    src.connect(gain);
+    gain.connect(ctx.destination);
+    const now = ctx.currentTime;
+    if (voiceRelayRxNextTime < now + 0.02 || voiceRelayRxNextTime > now + 0.75) voiceRelayRxNextTime = now + 0.1;
+    src.start(voiceRelayRxNextTime);
+    voiceRelayRxNextTime += buf.duration;
+    voiceRelayRxActive = true;
+    document.getElementById('partnerTile').classList.add('speaking');
+    if (voiceRelayRxTimeout) clearTimeout(voiceRelayRxTimeout);
+    voiceRelayRxTimeout = setTimeout(function() {
+      voiceRelayRxActive = false;
+      document.getElementById('partnerTile').classList.remove('speaking');
+      refreshCamStatusDisplay();
+    }, 900);
+    refreshCamStatusDisplay();
+  } catch (_) {}
+}
+
 function startFallbackWatchdog() {
   stopFallbackWatchdog();
-  if ((!camWanted && !shareMode) || currentQualityKey() === 'lite') return;
+  if ((!camWanted && !micWanted && !shareMode) || currentQualityKey() === 'lite') return;
   p2pFallbackTimer = setTimeout(function() {
     p2pFallbackTimer = null;
-    if (!p2pConnected && (camWanted || shareMode) && partnerInfo.online && currentQualityKey() !== 'lite') activateFirewallLiteFallback();
+    if (!p2pConnected && (camWanted || micWanted || shareMode) && partnerInfo.online && currentQualityKey() !== 'lite') activateFirewallLiteFallback();
   }, 10000);
 }
 function stopFallbackWatchdog() { if (p2pFallbackTimer) { clearTimeout(p2pFallbackTimer); p2pFallbackTimer = null; } }
 function activateFirewallLiteFallback() {
-  if ((!camWanted && !shareMode) || p2pConnected) return;
-  startLiteRelayTx();
-  updateCamUI('Lite Relay', 'lite', remoteHasVideo ? '' : 'Strict 5G NAT — Lite video active');
+  if ((!camWanted && !micWanted && !shareMode) || p2pConnected) return;
+  if (camWanted || shareMode) startLiteRelayTx();
+  if (micWanted) startVoiceRelayTx();
+  updateCamUI('Lite Relay', 'lite', remoteHasVideo ? '' : 'Strict NAT — E2EE voice/video relay active');
 }
 function startLiteRelayTx() {
   if (liteTxTimer) return;
@@ -6128,6 +6971,10 @@ function teardownMedia(notify) {
   stopScreenShareInternal();
   stopFallbackWatchdog();
   stopLiteRelayTx();
+  stopVoiceRelayTx();
+  stopMicTest();
+  if (voiceRelayRxTimeout) { clearTimeout(voiceRelayRxTimeout); voiceRelayRxTimeout = null; }
+  voiceRelayRxActive = false;
   if (liteRxTimeout) { clearTimeout(liteRxTimeout); liteRxTimeout = null; }
   if (audioMeterTimer) { clearInterval(audioMeterTimer); audioMeterTimer = null; }
   stopCamHardwareOnly(); stopMicHardwareOnly();
@@ -6293,7 +7140,12 @@ document.addEventListener('pointerdown', function() {
   setRoomTheme(roomTheme);
   applyLowLightUI();
   applyChimesUI();
+  applySpeakerGateUI();
+  setSubSize(subSizePref);
   applyPartnerAudioVolume();
+  refreshAudioTrackDropdown();
+  refreshSubTrackDropdown();
+  updateCinemaPlayingClass();
   updatePresetButtonsUI();
   initEmojiPickerUI();
   resetAllArenaGames();

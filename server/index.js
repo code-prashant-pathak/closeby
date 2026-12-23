@@ -21,7 +21,25 @@ const PWA_FILES = {
   '/apple-touch-icon.png':     { file: 'apple-touch-icon.png', type: 'image/png',                                isHtml: false },
   '/app/apple-touch-icon.png': { file: 'apple-touch-icon.png', type: 'image/png',                                isHtml: false },
 };
-const PWA_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob: mediastream:; connect-src 'self' wss: ws://localhost:* ws://127.0.0.1:*; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none';";
+const MOVI_DIST_DIR = path.resolve(__dirname, 'node_modules', 'movi-player', 'dist');
+const VENDOR_FILES = {
+  '/vendor/movi-player/element.slim.global.js':     { files: ['element.slim.global.js', 'element.slim.global.min.js'], type: 'application/javascript; charset=utf-8' },
+  '/app/vendor/movi-player/element.slim.global.js': { files: ['element.slim.global.js', 'element.slim.global.min.js'], type: 'application/javascript; charset=utf-8' },
+  '/vendor/movi-player/movi.wasm':                  { files: ['movi.wasm'],                                              type: 'application/wasm' },
+  '/app/vendor/movi-player/movi.wasm':              { files: ['movi.wasm'],                                              type: 'application/wasm' },
+};
+function resolveVendorAsset(candidates) {
+  for (const name of candidates) {
+    const fullPath = path.join(MOVI_DIST_DIR, name);
+    if (!fullPath.startsWith(MOVI_DIST_DIR + path.sep)) continue;
+    try {
+      const st = fs.statSync(fullPath);
+      if (st.isFile()) return { name, fullPath, size: st.size };
+    } catch (_) {}
+  }
+  return null;
+}
+const PWA_CSP = "default-src 'self'; script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' data: blob: mediastream:; connect-src 'self' data: blob: wss: ws://localhost:* ws://127.0.0.1:*; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; object-src 'none';";
 
 function setSecurityHeaders(res, isHtml) {
   res.setHeader('Referrer-Policy', 'no-referrer');
@@ -59,6 +77,36 @@ const server = http.createServer((req, res) => {
     setSecurityHeaders(res, false);
     res.writeHead(302, { Location: '/app/' });
     res.end();
+    return;
+  }
+  const vendorRoute = VENDOR_FILES[cleanPath];
+  if (vendorRoute) {
+    const asset = resolveVendorAsset(vendorRoute.files);
+    if (!asset) {
+      setSecurityHeaders(res, false);
+      res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
+      res.end('Vendor asset not found');
+      return;
+    }
+    setSecurityHeaders(res, false);
+    res.setHeader('Cache-Control', 'public, max-age=604800');
+    res.setHeader('Content-Length', String(asset.size));
+    res.writeHead(200, { 'Content-Type': vendorRoute.type });
+    if (req.method === 'HEAD') {
+      res.end();
+      return;
+    }
+    const stream = fs.createReadStream(asset.fullPath);
+    stream.on('error', () => {
+      if (!res.headersSent) {
+        res.writeHead(500, { 'Content-Type': 'text/plain; charset=utf-8' });
+        res.end('Read error');
+      } else {
+        res.destroy();
+      }
+    });
+    res.on('close', () => { if (!stream.destroyed) stream.destroy(); });
+    stream.pipe(res);
     return;
   }
   const route = PWA_FILES[cleanPath];
@@ -446,4 +494,9 @@ const heartbeat = setInterval(() => {
 wss.on('close', () => clearInterval(heartbeat));
 
 const port = process.env.PORT || 3000;
-server.listen(port, () => console.log(`CloseBy relay + PWA v1.0.8 on :${port}`));
+server.listen(port, () => {
+  console.log(`CloseBy relay + PWA v1.0.8 on :${port}`);
+  const jsAsset = resolveVendorAsset(VENDOR_FILES['/vendor/movi-player/element.slim.global.js'].files);
+  const wasmAsset = resolveVendorAsset(VENDOR_FILES['/vendor/movi-player/movi.wasm'].files);
+  console.log(`[movi-player] js=${jsAsset ? jsAsset.name + ' (' + jsAsset.size + 'B)' : 'MISSING'} wasm=${wasmAsset ? wasmAsset.name + ' (' + wasmAsset.size + 'B)' : 'MISSING'}`);
+});

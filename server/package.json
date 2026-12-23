@@ -6,6 +6,7 @@
     "start": "node index.js"
   },
   "dependencies": {
+    "movi-player": "0.4.1",
     "ws": "^8.18.0"
   }
 }
